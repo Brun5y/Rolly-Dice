@@ -1,0 +1,2430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rolly Dice — Expected Value Math Game</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Fredoka for playful arcade headers, Inter for crisp numbers & UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --font-display: 'Fredoka', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background: radial-gradient(circle at top left, #eef2ff 0%, #f8fafc 45%, #fef3c7 100%);
+      min-height: 100vh;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-display {
+      font-family: var(--font-display);
+    }
+
+    /* Card hover & selection transitions */
+    .game-card {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+    .game-card:not(.card-disabled):hover {
+      transform: translateY(-4px);
+    }
+    .game-card.card-selected {
+      transform: translateY(-6px);
+      box-shadow: 0 14px 28px -6px rgba(79, 70, 229, 0.28), 0 0 0 3px #4f46e5;
+    }
+    .game-card.card-disabled {
+      opacity: 0.45;
+      filter: grayscale(0.85);
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* D20 Rolling Animation (~2s tumble & bounce) */
+    @keyframes d20Tumble {
+      0%   { transform: rotate(0deg) scale(1) translateY(0); }
+      15%  { transform: rotate(95deg) scale(1.12) translateY(-10px); }
+      35%  { transform: rotate(220deg) scale(0.95) translateY(3px); }
+      55%  { transform: rotate(380deg) scale(1.1) translateY(-8px); }
+      75%  { transform: rotate(540deg) scale(0.98) translateY(2px); }
+      90%  { transform: rotate(680deg) scale(1.05) translateY(-3px); }
+      100% { transform: rotate(720deg) scale(1) translateY(0); }
+    }
+
+    .d20-rolling {
+      animation: d20Tumble 0.65s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    }
+
+    @keyframes popIn {
+      0%   { transform: scale(0.6); opacity: 0; }
+      70%  { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes floatDelta {
+      0%   { transform: translateY(6px) scale(0.85); opacity: 0; }
+      20%  { transform: translateY(0px) scale(1.05); opacity: 1; }
+      80%  { transform: translateY(-10px) scale(1); opacity: 1; }
+      100% { transform: translateY(-18px) scale(0.95); opacity: 0; }
+    }
+
+    .animate-delta {
+      animation: floatDelta 1.2s ease-out forwards;
+    }
+
+    /* Arcade button tactile press */
+    .btn-arcade {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-arcade:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+
+    /* Spinner Wheel smooth transition */
+    #spinner-wheel-group {
+      transform-origin: 160px 160px;
+      transition: transform 4.2s cubic-bezier(0.15, 0.85, 0.18, 1);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-200 selection:text-indigo-900">
+
+  <!-- Main App Container -->
+  <div id="app" class="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col min-h-screen">
+
+    <!-- Persistent Scoreboard Header (Shown during active Single Player rounds) -->
+    <header id="scoreboard-header" class="hidden mb-5">
+      <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm p-3 sm:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-sm">
+              <!-- Mini D20 Icon -->
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+                <polyline points="3 7 12 12 21 7"></polyline>
+                <line x1="12" y1="22" x2="12" y2="12"></line>
+              </svg>
+            </div>
+            <div>
+              <h1 class="font-display font-bold text-lg sm:text-xl leading-none text-slate-800">Rolly Dice</h1>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">Virtual Money Only</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="round-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              Round 1 / 8
+            </span>
+            <button
+              id="btn-header-menu"
+              type="button"
+              class="btn-arcade px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
+            >
+              Menu
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Player Scoreboard Pills -->
+        <div id="scoreboard-players" class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 0: MAIN MENU SCREEN                 -->
+    <!-- ========================================== -->
+    <section id="screen-menu" class="flex-1 flex flex-col justify-center py-2">
+      <div class="bg-white/95 backdrop-blur-md border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+        <!-- Hero Banner -->
+        <div class="bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-8 sm:py-10 text-white text-center relative overflow-hidden">
+          <div class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-semibold tracking-wide uppercase mb-3 border border-white/20">
+            <span>🎲 College &amp; High School Algebra</span>
+            <span>•</span>
+            <span>Virtual Money Only</span>
+          </div>
+          <h1 class="font-display text-4xl sm:text-5xl font-bold tracking-tight drop-shadow-sm">Rolly Dice</h1>
+          <p class="mt-2 text-indigo-100 text-sm sm:text-base max-w-xl mx-auto">
+            Choose a mode below to play against famous mathematicians or explore expected value in the Dice Roll Simulator.
+          </p>
+        </div>
+
+        <!-- Menu Options -->
+        <div class="p-5 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          <!-- Single Player Card -->
+          <button
+            id="btn-menu-single"
+            type="button"
+            class="game-card text-left rounded-3xl border-2 border-indigo-200 hover:border-indigo-500 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/70 p-6 shadow-md flex flex-col justify-between group cursor-pointer"
+          >
+            <div>
+              <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-3xl shadow-md mb-4">
+                🎲
+              </div>
+              <h2 class="font-display text-2xl font-bold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                Single Player
+              </h2>
+              <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+                Start with $10.00 in virtual money and compete across 8 rounds against three famous mathematicians.
+              </p>
+            </div>
+            <div class="mt-6 inline-flex items-center gap-2 font-display font-bold text-indigo-600 group-hover:translate-x-1 transition-transform">
+              <span>Play Single Player</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </div>
+          </button>
+
+          <!-- Dice Roll Simulator Card -->
+          <button
+            id="btn-menu-simulator"
+            type="button"
+            class="game-card text-left rounded-3xl border-2 border-emerald-200 hover:border-emerald-500 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/70 p-6 shadow-md flex flex-col justify-between group cursor-pointer"
+          >
+            <div>
+              <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-3xl shadow-md mb-4">
+                🧪
+              </div>
+              <h2 class="font-display text-2xl font-bold text-slate-800 group-hover:text-emerald-700 transition-colors">
+                Dice Roll Simulator
+              </h2>
+              <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+                Configure any dice set and simulate up to 10,000 trials to see each calculation and the average won or lost.
+              </p>
+            </div>
+            <div class="mt-6 inline-flex items-center gap-2 font-display font-bold text-emerald-600 group-hover:translate-x-1 transition-transform">
+              <span>Open Simulator</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 1: GAME SETUP SCREEN                -->
+    <!-- ========================================== -->
+    <section id="screen-setup" class="hidden flex-1 flex flex-col justify-center py-2">
+      <div class="bg-white/95 backdrop-blur-md border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+        <!-- Hero Banner -->
+        <div class="bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-7 sm:py-8 text-white text-center relative overflow-hidden">
+          <div class="flex items-center justify-between mb-3">
+            <button
+              id="btn-setup-back-menu"
+              type="button"
+              class="btn-arcade inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 backdrop-blur-sm px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/25 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              <span>Main Menu</span>
+            </button>
+            <div class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase border border-white/20">
+              <span>Single Player</span>
+            </div>
+          </div>
+          <h1 class="font-display text-4xl sm:text-5xl font-bold tracking-tight drop-shadow-sm">Rolly Dice</h1>
+          <p class="mt-2 text-indigo-100 text-sm sm:text-base max-w-xl mx-auto">
+            Calculate Expected Value, manage your $10.00 virtual bankroll, and outsmart three famous mathematicians across 8 rounds of D20 dice rolls!
+          </p>
+        </div>
+
+        <div class="p-5 sm:p-8 space-y-6">
+          <!-- Player Name & Starting Info -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+            <div>
+              <label for="human-name-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Your Player Name
+              </label>
+              <input
+                id="human-name-input"
+                type="text"
+                maxlength="18"
+                value="You"
+                placeholder="Enter your name"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              />
+            </div>
+            <div class="flex items-center gap-3 md:justify-end">
+              <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-center">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Starting Bankroll</div>
+                <div class="font-display text-2xl font-bold text-emerald-600">$10.00</div>
+              </div>
+              <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-center">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Max Rounds</div>
+                <div class="font-display text-2xl font-bold text-amber-600">8</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Computer Opponents Difficulty Selectors -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="font-display text-lg font-bold text-slate-800 flex items-center gap-2">
+                <span>🎓 Choose Computer Opponents</span>
+              </h2>
+              <button
+                id="btn-shuffle-mathematicians"
+                type="button"
+                class="btn-arcade px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center gap-1.5 transition"
+              >
+                <span>🔀 Shuffle Mathematicians</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="bot-setup-container">
+              <!-- Bot 1, Bot 2, Bot 3 rendered by JS -->
+            </div>
+          </div>
+
+          <!-- Start Game CTA -->
+          <div class="pt-2">
+            <button
+              id="btn-start-game"
+              type="button"
+              class="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-display text-xl font-bold shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2"
+            >
+              <span>Start Game</span>
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 2: CARD SELECTION SCREEN            -->
+    <!-- ========================================== -->
+    <section id="screen-selection" class="hidden flex-1 flex flex-col">
+      <div class="bg-white/90 border border-slate-200 rounded-3xl shadow-md p-4 sm:p-6 mb-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 id="selection-heading" class="font-display text-2xl sm:text-3xl font-bold text-slate-800">
+              Select 1 to 3 Cards to Purchase
+            </h2>
+            <p id="selection-subtext" class="text-sm text-slate-600 mt-1">
+              Tap a card to select it, or tap again to unselect. Cards beyond your remaining budget are greyed out.
+            </p>
+          </div>
+
+          <!-- Remaining Budget Box -->
+          <div id="budget-preview-box" class="flex items-center gap-3 shrink-0">
+            <div class="bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-2 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Selected Cost</div>
+              <div id="selected-cost-value" class="font-display text-lg font-bold text-indigo-700">$0.00</div>
+            </div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Budget Left</div>
+              <div id="remaining-budget-value" class="font-display text-lg font-bold text-emerald-600">$10.00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shown if human player was eliminated earlier -->
+        <div id="human-eliminated-banner" class="hidden mt-4 bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="text-sm text-rose-800 font-semibold">
+            You don't have enough funds to buy any card and are out for the rest of the game. Watch the remaining computer players roll!
+          </div>
+          <button
+            id="btn-run-bots-round"
+            type="button"
+            class="btn-arcade shrink-0 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold shadow-sm"
+          >
+            Watch Computers Roll
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 Drawn Cards Grid -->
+      <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 mb-6">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Purchase CTA (Only visible once user selects >= 1 card) -->
+      <div id="purchase-cta-wrapper" class="hidden mt-auto pb-2">
+        <button
+          id="btn-purchase-cards"
+          type="button"
+          class="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-display text-xl font-bold shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-3 animate-pop"
+        >
+          <span>Purchase Selected Cards</span>
+          <span id="purchase-btn-summary" class="text-sm font-sans font-bold bg-white/20 px-3 py-1 rounded-full">
+            1 Card • $3.00
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 3: DICE ROLLING ANIMATION SCREEN    -->
+    <!-- ========================================== -->
+    <section id="screen-animation" class="hidden flex-1 flex flex-col">
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-xl p-5 sm:p-7 flex-1 flex flex-col justify-between">
+        <!-- Active Player + Live Bankroll Header -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+            <div class="flex items-center gap-3">
+              <div id="anim-player-avatar" class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-display font-bold text-lg flex items-center justify-center shadow-sm">
+                🧑
+              </div>
+              <div>
+                <div id="anim-player-name" class="font-display text-xl sm:text-2xl font-bold text-slate-800">You</div>
+                <div id="anim-card-counter" class="text-xs font-bold uppercase tracking-wider text-indigo-600">Card 1 of 1</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="text-right relative">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Current Bankroll</div>
+                <div class="flex items-center justify-end gap-2">
+                  <span id="anim-bankroll-delta" class="font-bold text-sm opacity-0"></span>
+                  <span id="anim-live-bankroll" class="font-display text-2xl sm:text-3xl font-bold text-emerald-600">$10.00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Card Banner -->
+          <div class="mt-4 bg-gradient-to-r from-indigo-50 via-violet-50 to-amber-50 border border-indigo-200/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span id="anim-card-set" class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-600 text-white">
+                Set #1
+              </span>
+              <div id="anim-card-rule" class="font-display text-lg sm:text-xl font-bold text-slate-800 mt-1">
+                6 Dice (D20) • Roll 9+ to Win
+              </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+              <div class="bg-white/90 border border-rose-200 rounded-xl px-3 py-1.5 text-center">
+                <div class="text-[10px] font-bold uppercase text-rose-600">Card Cost</div>
+                <div id="anim-card-cost" class="font-display font-bold text-base text-rose-700">-$3.00</div>
+              </div>
+              <div class="bg-white/90 border border-emerald-200 rounded-xl px-3 py-1.5 text-center">
+                <div class="text-[10px] font-bold uppercase text-emerald-600">Win Payout</div>
+                <div id="anim-card-payout" class="font-display font-bold text-base text-emerald-700">+$0.75</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dice Arena -->
+          <div id="dice-arena" class="mt-6 flex flex-wrap items-start justify-center gap-3 sm:gap-4 min-h-[160px] py-2">
+            <!-- Cartoon D20 SVGs populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Status & Skip Button -->
+        <div class="mt-6 pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div id="anim-status-message" class="text-sm sm:text-base font-semibold text-slate-700 text-center sm:text-left">
+            Preparing dice...
+          </div>
+          <button
+            id="btn-skip-animations"
+            type="button"
+            class="btn-arcade w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-display font-bold text-sm shadow-md flex items-center justify-center gap-2"
+          >
+            <span>Skip Animations</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 4: ROUND SUMMARY SCREEN             -->
+    <!-- ========================================== -->
+    <section id="screen-round-summary" class="hidden flex-1 flex flex-col justify-center">
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-xl p-5 sm:p-8 space-y-6">
+        <div class="text-center">
+          <span id="summary-round-pill" class="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-100 text-indigo-700 mb-2">
+            Round 1 of 8 Complete
+          </span>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-slate-800">Round Summary</h2>
+          <p class="text-sm text-slate-500 mt-1">Click any Set # badge to inspect that card's details.</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-3">Player</th>
+                <th class="py-3 px-3">Cards Bought</th>
+                <th class="py-3 px-3 text-right">Round Start</th>
+                <th class="py-3 px-3 text-right">Net Won / Lost</th>
+                <th class="py-3 px-3 text-right">Next Round Bank</th>
+              </tr>
+            </thead>
+            <tbody id="round-summary-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pt-2">
+          <button
+            id="btn-next-round"
+            type="button"
+            class="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-display text-xl font-bold shadow-lg shadow-indigo-500/30"
+          >
+            Start Round 2
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 5: TIE-BREAKER SPINNER SCREEN       -->
+    <!-- ========================================== -->
+    <section id="screen-tiebreaker" class="hidden flex-1 flex flex-col justify-center">
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-xl p-6 sm:p-8 text-center space-y-5">
+        <div>
+          <span class="inline-block px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200 mb-2">
+            ⚡ Tie-Breaker Spinner
+          </span>
+          <h2 id="tiebreaker-title" class="font-display text-3xl sm:text-4xl font-bold text-slate-800">
+            Breaking Tie for 1st Place!
+          </h2>
+          <p id="tiebreaker-subtitle" class="text-sm sm:text-base text-slate-600 mt-1">
+            Spin the wheel to determine who claims the higher spot!
+          </p>
+        </div>
+
+        <!-- Wheel Container -->
+        <div class="relative mx-auto w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
+          <!-- Top Pointer -->
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10 drop-shadow-md">
+            <svg width="34" height="34" viewBox="0 0 36 36">
+              <polygon points="18,34 4,4 32,4" fill="#ef4444" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <svg viewBox="0 0 320 320" class="w-full h-full drop-shadow-lg">
+            <circle cx="160" cy="160" r="154" fill="#1e293b" />
+            <g id="spinner-wheel-group"></g>
+            <!-- Center Hub -->
+            <circle cx="160" cy="160" r="22" fill="#ffffff" stroke="#1e293b" stroke-width="4" />
+            <circle cx="160" cy="160" r="8" fill="#4f46e5" />
+          </svg>
+        </div>
+
+        <!-- Winner Banner -->
+        <div id="tiebreaker-result-banner" class="hidden py-3 px-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-display text-lg font-bold animate-pop">
+        </div>
+
+        <button
+          id="btn-spin-wheel"
+          type="button"
+          class="btn-arcade w-full max-w-sm mx-auto py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-display text-xl font-bold shadow-lg shadow-amber-500/30"
+        >
+          Spin the Wheel!
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 6: FINAL STANDINGS SCREEN           -->
+    <!-- ========================================== -->
+    <section id="screen-final" class="hidden flex-1 flex flex-col justify-center">
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+        <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-6 py-7 text-white text-center">
+          <div class="text-4xl mb-2">🏆</div>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold">Final Standings</h2>
+          <p id="final-reason-text" class="text-amber-50 text-sm sm:text-base mt-1">All 8 rounds have been completed!</p>
+        </div>
+
+        <div class="p-5 sm:p-8 space-y-4">
+          <div id="final-standings-list" class="space-y-3">
+            <!-- Populated dynamically -->
+          </div>
+
+          <div class="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              id="btn-play-again"
+              type="button"
+              class="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-display text-xl font-bold shadow-lg shadow-indigo-500/30"
+            >
+              Play Again
+            </button>
+            <button
+              id="btn-final-main-menu"
+              type="button"
+              class="btn-arcade w-full py-4 px-6 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-display text-xl font-bold shadow-sm"
+            >
+              Main Menu
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 7: DICE ROLL SIMULATOR INPUT        -->
+    <!-- ========================================== -->
+    <section id="screen-sim-input" class="hidden flex-1 flex flex-col justify-center py-2">
+      <div class="bg-white/95 backdrop-blur-md border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+        <!-- Banner -->
+        <div class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 px-6 py-7 text-white text-center">
+          <div class="flex items-center justify-between mb-3">
+            <button
+              id="btn-sim-input-back"
+              type="button"
+              class="btn-arcade inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 backdrop-blur-sm px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/25 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              <span>Main Menu</span>
+            </button>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wide bg-white/15 border border-white/20">
+              D20 Sandbox
+            </span>
+          </div>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight drop-shadow-sm">Dice Roll Simulator</h1>
+          <p class="mt-2 text-emerald-50 text-sm sm:text-base max-w-xl mx-auto">
+            Choose the parameters of a dice set and run simulated D20 trials to see each calculation and the average amount won or lost.
+          </p>
+        </div>
+
+        <!-- Input Form -->
+        <div class="p-5 sm:p-8 space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+            <!-- Number of Dice -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <label for="sim-num-dice" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                Number of Dice in the Set
+              </label>
+              <select
+                id="sim-num-dice"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              >
+                <option value="4">4 Dice</option>
+                <option value="5">5 Dice</option>
+                <option value="6" selected>6 Dice</option>
+                <option value="7">7 Dice</option>
+                <option value="8">8 Dice</option>
+                <option value="9">9 Dice</option>
+                <option value="10">10 Dice</option>
+              </select>
+            </div>
+
+            <!-- Minimum Roll -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <label for="sim-min-roll" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                Minimum Roll for Payout (D20)
+              </label>
+              <select
+                id="sim-min-roll"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              >
+                <option value="3">3 or higher</option>
+                <option value="5">5 or higher</option>
+                <option value="7">7 or higher</option>
+                <option value="9" selected>9 or higher</option>
+                <option value="11">11 or higher</option>
+                <option value="13">13 or higher</option>
+              </select>
+            </div>
+
+            <!-- Cost of Set -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <label for="sim-cost" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                Cost of the Set
+              </label>
+              <select
+                id="sim-cost"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              >
+                <option value="1">$1.00</option>
+                <option value="2">$2.00</option>
+                <option value="3" selected>$3.00</option>
+                <option value="4">$4.00</option>
+                <option value="5">$5.00</option>
+              </select>
+            </div>
+
+            <!-- Payout per Winning Die -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <label for="sim-payout" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                Payout per Die Rolling Over Minimum
+              </label>
+              <select
+                id="sim-payout"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+              >
+                <option value="0.25">$0.25</option>
+                <option value="0.5">$0.50</option>
+                <option value="0.75" selected>$0.75</option>
+                <option value="1">$1.00</option>
+                <option value="1.5">$1.50</option>
+                <option value="2">$2.00</option>
+                <option value="3">$3.00</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Number of Trials -->
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4">
+            <label for="sim-trials" class="block text-xs font-bold uppercase tracking-wider text-emerald-800 mb-2">
+              Number of Trials to Simulate
+            </label>
+            <select
+              id="sim-trials"
+              class="w-full px-3.5 py-3 rounded-xl border border-emerald-300 bg-white text-slate-800 font-semibold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+            >
+              <option value="1">1 Trial</option>
+              <option value="5">5 Trials</option>
+              <option value="10">10 Trials</option>
+              <option value="20" selected>20 Trials</option>
+              <option value="50">50 Trials</option>
+              <option value="100">100 Trials</option>
+              <option value="200">200 Trials</option>
+              <option value="1000">1,000 Trials</option>
+              <option value="10000">10,000 Trials</option>
+            </select>
+          </div>
+
+          <!-- Start Simulation CTA -->
+          <div class="pt-2">
+            <button
+              id="btn-start-simulation"
+              type="button"
+              class="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-display text-xl font-bold shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2"
+            >
+              <span>Start Simulation</span>
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 8: DICE ROLL SIMULATOR RESULTS      -->
+    <!-- ========================================== -->
+    <section id="screen-sim-results" class="hidden flex-1 flex flex-col py-2 space-y-5">
+      <!-- Top Action Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button
+            id="btn-sim-edit-inputs"
+            type="button"
+            class="btn-arcade inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-sm shadow-sm"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span>Change Inputs</span>
+          </button>
+          <button
+            id="btn-sim-results-menu"
+            type="button"
+            class="btn-arcade px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-sm"
+          >
+            Main Menu
+          </button>
+        </div>
+        <button
+          id="btn-sim-rerun"
+          type="button"
+          class="btn-arcade px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow-sm"
+        >
+          🎲 Run Again
+        </button>
+      </div>
+
+      <!-- Simulation Input Summary -->
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-md p-5 sm:p-6">
+        <h2 class="font-display text-lg font-bold text-slate-800 mb-3">Simulation Settings</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-indigo-50/80 border border-indigo-100 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Number of Dice</div>
+            <div id="sim-res-dice" class="font-display text-xl font-bold text-slate-800 mt-0.5">6</div>
+          </div>
+          <div class="bg-amber-50/80 border border-amber-200/70 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Min Roll</div>
+            <div id="sim-res-minroll" class="font-display text-xl font-bold text-amber-800 mt-0.5">9+</div>
+          </div>
+          <div class="bg-rose-50/80 border border-rose-200/70 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Cost of Set</div>
+            <div id="sim-res-cost" class="font-display text-xl font-bold text-rose-800 mt-0.5">$3.00</div>
+          </div>
+          <div class="bg-emerald-50/80 border border-emerald-200/70 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Payout / Die</div>
+            <div id="sim-res-payout" class="font-display text-xl font-bold text-emerald-800 mt-0.5">$0.75</div>
+          </div>
+          <div class="col-span-2 sm:col-span-1 bg-slate-100 border border-slate-200 rounded-2xl p-3 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Trials</div>
+            <div id="sim-res-trials" class="font-display text-xl font-bold text-slate-800 mt-0.5">20</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Average Won or Lost Card -->
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-md p-6 text-center">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500">
+          Average Amount of Money Won or Lost per Trial
+        </div>
+        <div id="sim-res-average" class="font-display text-4xl sm:text-5xl font-bold mt-2 text-emerald-600">
+          +$0.00
+        </div>
+        <div id="sim-res-average-work" class="text-xs sm:text-sm text-slate-600 mt-2 font-medium">
+          Total Won/Lost ÷ Trials = Average
+        </div>
+      </div>
+
+      <!-- Individual Trials Table -->
+      <div class="bg-white/95 border border-slate-200 rounded-3xl shadow-md p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-display text-lg sm:text-xl font-bold text-slate-800">Individual Trial Results</h3>
+            <p class="text-xs text-slate-500">Formula: Number of winning dice • Payout per winning die − Cost of the set</p>
+          </div>
+          <span id="sim-table-range-label" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+            Showing 1–20 of 20
+          </span>
+        </div>
+
+        <!-- Pagination Controls (shown automatically when trials > 200) -->
+        <div id="sim-pagination-top" class="hidden flex-wrap items-center justify-between gap-2 mb-4 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-sim-first" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 disabled:opacity-40">First</button>
+            <button id="btn-sim-prev" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 disabled:opacity-40">Prev</button>
+            <span id="sim-page-indicator" class="px-2 text-xs font-bold text-slate-700">Page 1 of 10</span>
+            <button id="btn-sim-next" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 disabled:opacity-40">Next</button>
+            <button id="btn-sim-last" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 disabled:opacity-40">Last</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label for="sim-jump-input" class="text-xs font-semibold text-slate-600">Jump to Trial #:</label>
+            <input
+              id="sim-jump-input"
+              type="number"
+              min="1"
+              class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="1"
+            />
+            <button id="btn-sim-jump" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Go</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-3 whitespace-nowrap">Trial #</th>
+                <th class="py-3 px-3 text-center whitespace-nowrap">Number of Winning Dice</th>
+                <th class="py-3 px-3 text-right whitespace-nowrap">Amount of Money Won or Lost</th>
+              </tr>
+            </thead>
+            <tbody id="sim-results-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ========================================== -->
+  <!-- CARD DETAILS MODAL                         -->
+  <!-- ========================================== -->
+  <div
+    id="card-detail-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-card-set"
+  >
+    <div id="card-detail-dialog" class="bg-white rounded-3xl border-2 border-indigo-200 shadow-2xl w-full max-w-sm p-5 sm:p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <span id="modal-card-set" class="text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">
+          Set #1
+        </span>
+        <button
+          id="btn-close-card-modal-x"
+          type="button"
+          aria-label="Close card details"
+          class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold transition-colors"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Dice Count Hero -->
+      <div class="flex items-center gap-3 mb-4 bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-100 rounded-2xl p-3.5">
+        <div id="modal-card-icon" class="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+        </div>
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-500">Number of Dice</div>
+          <div id="modal-card-dice" class="font-display text-2xl font-bold text-slate-800">6 D20 Dice</div>
+        </div>
+      </div>
+
+      <!-- Card Stats -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between py-2.5 px-3.5 rounded-xl bg-amber-50/80 border border-amber-200/70">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-800">Min Roll to Win</span>
+          <span id="modal-card-minroll" class="font-display text-lg font-bold text-amber-700">9 or higher</span>
+        </div>
+
+        <div class="flex items-center justify-between py-2.5 px-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Payout per Die</span>
+          <span id="modal-card-payout" class="font-display text-lg font-bold text-emerald-700">$0.75</span>
+        </div>
+      </div>
+
+      <!-- Cost Footer -->
+      <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Cost of Set</span>
+        <span id="modal-card-cost" class="font-display text-2xl font-bold text-slate-800">$3.00</span>
+      </div>
+
+      <button
+        id="btn-close-card-modal"
+        type="button"
+        class="btn-arcade mt-5 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-bold text-base shadow-sm"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- RETURN TO MENU CONFIRMATION MODAL          -->
+  <!-- ========================================== -->
+  <div
+    id="menu-confirm-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="bg-white rounded-3xl border-2 border-slate-200 shadow-2xl w-full max-w-sm p-6 text-center animate-pop">
+      <div class="text-3xl mb-2">🏠</div>
+      <h3 class="font-display text-xl font-bold text-slate-800">Return to Main Menu?</h3>
+      <p class="text-sm text-slate-600 mt-1 mb-5">
+        Your current Single Player game progress will be reset.
+      </p>
+      <div class="grid grid-cols-2 gap-3">
+        <button
+          id="btn-cancel-menu-modal"
+          type="button"
+          class="btn-arcade py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"
+        >
+          Keep Playing
+        </button>
+        <button
+          id="btn-confirm-menu-modal"
+          type="button"
+          class="btn-arcade py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm"
+        >
+          Main Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================================
+       ROLLY DICE — COMPLETE GAME & SIMULATOR ENGINE
+       ============================================================================ */
+
+    // ---------- Utility Functions ----------
+    function roundCents(val) {
+      return Math.round((val + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatMoney(val) {
+      const n = roundCents(val);
+      const sign = n < 0 ? '-' : '';
+      return `${sign}$${Math.abs(n).toFixed(2)}`;
+    }
+
+    function formatSignedMoney(val) {
+      const n = roundCents(val);
+      if (n > 0) return `+$${n.toFixed(2)}`;
+      if (n < 0) return `-$${Math.abs(n).toFixed(2)}`;
+      return `$0.00`;
+    }
+
+    function computeEV(card) {
+      // Expected Value for a D20: numDice * ((21 - minRoll) / 20) * payout - cost
+      const winProb = (21 - card.minRoll) / 20;
+      return roundCents(card.numDice * winProb * card.payout - card.cost);
+    }
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function ordinal(n) {
+      if (n === 1) return '1st';
+      if (n === 2) return '2nd';
+      if (n === 3) return '3rd';
+      return `${n}th`;
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // ---------- Official 484-Set Rolly Dice Dataset ----------
+    // Format: [setNumber, numDice, minRoll, cost, payoutPerDie]
+    const DICE_SETS = [[1,10,3,5,0.25],[2,10,3,4,0.25],[3,10,3,3,0.25],[4,10,3,2,0.25],[5,10,5,5,0.25],[6,10,5,4,0.25],[7,10,5,3,0.25],[8,10,5,2,0.25],[9,10,5,1,0.25],[10,10,7,4,0.25],[11,10,7,3,0.25],[12,10,7,2,0.25],[13,10,7,1,0.25],[14,10,9,4,0.25],[15,10,9,3,0.25],[16,10,9,2,0.25],[17,10,9,1,0.25],[18,10,11,4,0.25],[19,10,11,3,0.25],[20,10,11,2,0.25],[21,10,11,1,0.25],[22,10,13,4,0.25],[23,10,13,3,0.25],[24,10,13,2,0.25],[25,10,13,1,0.25],[26,8,3,4,0.25],[27,8,3,3,0.25],[28,8,3,2,0.25],[29,8,3,1,0.25],[30,8,5,4,0.25],[31,8,5,3,0.25],[32,8,5,2,0.25],[33,8,5,1,0.25],[34,8,7,4,0.25],[35,8,7,3,0.25],[36,8,7,2,0.25],[37,8,7,1,0.25],[38,8,9,4,0.25],[39,8,9,3,0.25],[40,8,9,2,0.25],[41,8,9,1,0.25],[42,8,11,4,0.25],[43,8,11,3,0.25],[44,8,11,2,0.25],[45,8,11,1,0.25],[46,8,13,3,0.25],[47,8,13,2,0.25],[48,8,13,1,0.25],[49,6,3,4,0.25],[50,6,3,3,0.25],[51,6,3,2,0.25],[52,6,3,1,0.25],[53,6,5,4,0.25],[54,6,5,3,0.25],[55,6,5,2,0.25],[56,6,5,1,0.25],[57,6,7,4,0.25],[58,6,7,3,0.25],[59,6,7,2,0.25],[60,6,7,1,0.25],[61,6,9,3,0.25],[62,6,9,2,0.25],[63,6,9,1,0.25],[64,6,11,3,0.25],[65,6,11,2,0.25],[66,6,11,1,0.25],[67,6,13,3,0.25],[68,6,13,2,0.25],[69,6,13,1,0.25],[70,4,3,3,0.25],[71,4,3,2,0.25],[72,4,3,1,0.25],[73,4,5,3,0.25],[74,4,5,2,0.25],[75,4,5,1,0.25],[76,4,7,3,0.25],[77,4,7,2,0.25],[78,4,7,1,0.25],[79,4,9,3,0.25],[80,4,9,2,0.25],[81,4,9,1,0.25],[82,4,11,3,0.25],[83,4,11,2,0.25],[84,4,11,1,0.25],[85,4,13,3,0.25],[86,4,13,2,0.25],[87,4,13,1,0.25],[88,10,3,5,0.5],[89,10,3,4,0.5],[90,10,5,5,0.5],[91,10,5,4,0.5],[92,10,5,3,0.5],[93,10,7,5,0.5],[94,10,7,4,0.5],[95,10,7,3,0.5],[96,10,9,5,0.5],[97,10,9,4,0.5],[98,10,9,3,0.5],[99,10,9,2,0.5],[100,10,11,5,0.5],[101,10,11,4,0.5],[102,10,11,3,0.5],[103,10,11,2,0.5],[104,10,13,5,0.5],[105,10,13,4,0.5],[106,10,13,3,0.5],[107,10,13,2,0.5],[108,10,13,1,0.5],[109,9,3,5,0.5],[110,9,3,4,0.5],[111,9,5,5,0.5],[112,9,5,4,0.5],[113,9,5,3,0.5],[114,9,7,5,0.5],[115,9,7,4,0.5],[116,9,7,3,0.5],[117,9,9,5,0.5],[118,9,9,4,0.5],[119,9,9,3,0.5],[120,9,9,2,0.5],[121,9,11,5,0.5],[122,9,11,4,0.5],[123,9,11,3,0.5],[124,9,11,2,0.5],[125,9,13,4,0.5],[126,9,13,3,0.5],[127,9,13,2,0.5],[128,9,13,1,0.5],[129,8,3,5,0.5],[130,8,3,4,0.5],[131,8,3,3,0.5],[132,8,5,5,0.5],[133,8,5,4,0.5],[134,8,5,3,0.5],[135,8,7,5,0.5],[136,8,7,4,0.5],[137,8,7,3,0.5],[138,8,7,2,0.5],[139,8,9,5,0.5],[140,8,9,4,0.5],[141,8,9,3,0.5],[142,8,9,2,0.5],[143,8,11,5,0.5],[144,8,11,4,0.5],[145,8,11,3,0.5],[146,8,11,2,0.5],[147,8,11,1,0.5],[148,8,13,4,0.5],[149,8,13,3,0.5],[150,8,13,2,0.5],[151,8,13,1,0.5],[152,7,3,5,0.5],[153,7,3,4,0.5],[154,7,3,3,0.5],[155,7,5,5,0.5],[156,7,5,4,0.5],[157,7,5,3,0.5],[158,7,5,2,0.5],[159,7,7,5,0.5],[160,7,7,4,0.5],[161,7,7,3,0.5],[162,7,7,2,0.5],[163,7,9,5,0.5],[164,7,9,4,0.5],[165,7,9,3,0.5],[166,7,9,2,0.5],[167,7,11,4,0.5],[168,7,11,3,0.5],[169,7,11,2,0.5],[170,7,11,1,0.5],[171,7,13,4,0.5],[172,7,13,3,0.5],[173,7,13,2,0.5],[174,7,13,1,0.5],[175,6,3,5,0.5],[176,6,3,4,0.5],[177,6,3,3,0.5],[178,6,3,2,0.5],[179,6,5,5,0.5],[180,6,5,4,0.5],[181,6,5,3,0.5],[182,6,5,2,0.5],[183,6,7,5,0.5],[184,6,7,4,0.5],[185,6,7,3,0.5],[186,6,7,2,0.5],[187,6,9,4,0.5],[188,6,9,3,0.5],[189,6,9,2,0.5],[190,6,9,1,0.5],[191,6,11,4,0.5],[192,6,11,3,0.5],[193,6,11,2,0.5],[194,6,11,1,0.5],[195,6,13,4,0.5],[196,6,13,3,0.5],[197,6,13,2,0.5],[198,6,13,1,0.5],[199,5,3,5,0.5],[200,5,3,4,0.5],[201,5,3,3,0.5],[202,5,3,2,0.5],[203,5,5,5,0.5],[204,5,5,4,0.5],[205,5,5,3,0.5],[206,5,5,2,0.5],[207,5,5,1,0.5],[208,5,7,4,0.5],[209,5,7,3,0.5],[210,5,7,2,0.5],[211,5,7,1,0.5],[212,5,9,4,0.5],[213,5,9,3,0.5],[214,5,9,2,0.5],[215,5,9,1,0.5],[216,5,11,4,0.5],[217,5,11,3,0.5],[218,5,11,2,0.5],[219,5,11,1,0.5],[220,5,13,4,0.5],[221,5,13,3,0.5],[222,5,13,2,0.5],[223,5,13,1,0.5],[224,4,3,4,0.5],[225,4,3,3,0.5],[226,4,3,2,0.5],[227,4,3,1,0.5],[228,4,5,4,0.5],[229,4,5,3,0.5],[230,4,5,2,0.5],[231,4,5,1,0.5],[232,4,7,4,0.5],[233,4,7,3,0.5],[234,4,7,2,0.5],[235,4,7,1,0.5],[236,4,9,4,0.5],[237,4,9,3,0.5],[238,4,9,2,0.5],[239,4,9,1,0.5],[240,4,11,4,0.5],[241,4,11,3,0.5],[242,4,11,2,0.5],[243,4,11,1,0.5],[244,4,13,3,0.5],[245,4,13,2,0.5],[246,4,13,1,0.5],[247,10,7,5,0.75],[248,10,9,5,0.75],[249,10,9,4,0.75],[250,10,11,5,0.75],[251,10,11,4,0.75],[252,10,11,3,0.75],[253,10,13,5,0.75],[254,10,13,4,0.75],[255,10,13,3,0.75],[256,10,13,2,0.75],[257,9,5,5,0.75],[258,9,9,5,0.75],[259,9,9,4,0.75],[260,9,13,5,0.75],[261,9,13,4,0.75],[262,9,13,3,0.75],[263,9,13,2,0.75],[264,8,3,5,0.75],[265,8,5,5,0.75],[266,8,5,4,0.75],[267,8,7,5,0.75],[268,8,7,4,0.75],[269,8,9,5,0.75],[270,8,9,4,0.75],[271,8,9,3,0.75],[272,8,11,5,0.75],[273,8,11,4,0.75],[274,8,11,3,0.75],[275,8,11,2,0.75],[276,8,13,5,0.75],[277,8,13,4,0.75],[278,8,13,3,0.75],[279,8,13,2,0.75],[280,7,5,5,0.75],[281,7,5,4,0.75],[282,7,9,5,0.75],[283,7,9,4,0.75],[284,7,9,3,0.75],[285,7,13,5,0.75],[286,7,13,4,0.75],[287,7,13,3,0.75],[288,7,13,2,0.75],[289,6,3,5,0.75],[290,6,3,4,0.75],[291,6,5,5,0.75],[292,6,5,4,0.75],[293,6,5,3,0.75],[294,6,7,5,0.75],[295,6,7,4,0.75],[296,6,7,3,0.75],[297,6,9,5,0.75],[298,6,9,4,0.75],[299,6,9,3,0.75],[300,6,9,2,0.75],[301,6,11,5,0.75],[302,6,11,4,0.75],[303,6,11,3,0.75],[304,6,11,2,0.75],[305,6,13,4,0.75],[306,6,13,3,0.75],[307,6,13,2,0.75],[308,6,13,1,0.75],[309,5,5,5,0.75],[310,5,5,4,0.75],[311,5,5,3,0.75],[312,5,5,2,0.75],[313,5,9,5,0.75],[314,5,9,4,0.75],[315,5,9,3,0.75],[316,5,9,2,0.75],[317,5,13,4,0.75],[318,5,13,3,0.75],[319,5,13,2,0.75],[320,5,13,1,0.75],[321,4,3,5,0.75],[322,4,3,4,0.75],[323,4,3,3,0.75],[324,4,3,2,0.75],[325,4,5,5,0.75],[326,4,5,4,0.75],[327,4,5,3,0.75],[328,4,5,2,0.75],[329,4,7,5,0.75],[330,4,7,4,0.75],[331,4,7,3,0.75],[332,4,7,2,0.75],[333,4,9,4,0.75],[334,4,9,3,0.75],[335,4,9,2,0.75],[336,4,9,1,0.75],[337,4,11,4,0.75],[338,4,11,3,0.75],[339,4,11,2,0.75],[340,4,11,1,0.75],[341,4,13,4,0.75],[342,4,13,3,0.75],[343,4,13,2,0.75],[344,4,13,1,0.75],[345,10,11,5,1],[346,10,11,4,1],[347,10,13,5,1],[348,10,13,4,1],[349,10,13,3,1],[350,9,9,5,1],[351,9,11,5,1],[352,9,11,4,1],[353,9,13,5,1],[354,9,13,4,1],[355,9,13,3,1],[356,8,7,5,1],[357,8,9,5,1],[358,8,9,4,1],[359,8,11,5,1],[360,8,11,4,1],[361,8,11,3,1],[362,8,13,5,1],[363,8,13,4,1],[364,8,13,3,1],[365,7,5,5,1],[366,7,7,5,1],[367,7,7,4,1],[368,7,9,5,1],[369,7,9,4,1],[370,7,11,5,1],[371,7,11,4,1],[372,7,11,3,1],[373,7,13,5,1],[374,7,13,4,1],[375,7,13,3,1],[376,7,13,2,1],[377,6,3,5,1],[378,6,5,5,1],[379,6,5,4,1],[380,6,7,5,1],[381,6,7,4,1],[382,6,9,5,1],[383,6,9,4,1],[384,6,9,3,1],[385,6,11,5,1],[386,6,11,4,1],[387,6,11,3,1],[388,6,11,2,1],[389,6,13,5,1],[390,6,13,4,1],[391,6,13,3,1],[392,6,13,2,1],[393,5,3,5,1],[394,5,3,4,1],[395,5,5,5,1],[396,5,5,4,1],[397,5,5,3,1],[398,5,7,5,1],[399,5,7,4,1],[400,5,7,3,1],[401,5,9,5,1],[402,5,9,4,1],[403,5,9,3,1],[404,5,9,2,1],[405,5,11,5,1],[406,5,11,4,1],[407,5,11,3,1],[408,5,11,2,1],[409,5,13,5,1],[410,5,13,4,1],[411,5,13,3,1],[412,5,13,2,1],[413,5,13,1,1],[414,4,3,5,1],[415,4,3,4,1],[416,4,3,3,1],[417,4,5,5,1],[418,4,5,4,1],[419,4,5,3,1],[420,4,7,5,1],[421,4,7,4,1],[422,4,7,3,1],[423,4,7,2,1],[424,4,9,5,1],[425,4,9,4,1],[426,4,9,3,1],[427,4,9,2,1],[428,4,11,5,1],[429,4,11,4,1],[430,4,11,3,1],[431,4,11,2,1],[432,4,11,1,1],[433,4,13,4,1],[434,4,13,3,1],[435,4,13,2,1],[436,4,13,1,1],[437,10,13,5,1.5],[438,9,13,5,1.5],[439,8,11,5,1.5],[440,8,13,5,1.5],[441,8,13,4,1.5],[442,7,11,5,1.5],[443,7,13,5,1.5],[444,7,13,4,1.5],[445,6,9,5,1.5],[446,6,11,5,1.5],[447,6,11,4,1.5],[448,6,13,5,1.5],[449,6,13,4,1.5],[450,6,13,3,1.5],[451,5,5,5,1.5],[452,5,7,5,1.5],[453,5,9,5,1.5],[454,5,9,4,1.5],[455,5,11,5,1.5],[456,5,11,4,1.5],[457,5,11,3,1.5],[458,5,13,5,1.5],[459,5,13,4,1.5],[460,5,13,3,1.5],[461,5,13,2,1.5],[462,7,13,5,2],[463,6,11,5,2],[464,6,13,5,2],[465,6,13,4,2],[466,5,9,5,2],[467,5,11,5,2],[468,5,11,4,2],[469,5,13,5,2],[470,5,13,4,2],[471,5,13,3,2],[472,4,7,5,2],[473,4,9,5,2],[474,4,9,4,2],[475,4,11,5,2],[476,4,11,4,2],[477,4,11,3,2],[478,4,13,5,2],[479,4,13,4,2],[480,4,13,3,2],[481,5,13,5,3],[482,4,11,5,3],[483,4,13,5,3],[484,4,13,4,3]];
+
+    // ---------- Difficulty Metadata ----------
+    const DIFFICULTIES = [
+      { key: 'Beginner', label: 'Beginner' },
+      { key: 'Easy',     label: 'Easy' },
+      { key: 'Medium',   label: 'Medium' },
+      { key: 'Hard',     label: 'Hard' },
+      { key: 'Expert',   label: 'Expert' }
+    ];
+
+    const DIFFICULTY_BADGE_COLORS = {
+      Beginner: 'bg-slate-200 text-slate-700',
+      Easy:     'bg-emerald-100 text-emerald-700',
+      Medium:   'bg-sky-100 text-sky-700',
+      Hard:     'bg-amber-100 text-amber-800',
+      Expert:   'bg-fuchsia-100 text-fuchsia-800'
+    };
+
+    // Famous Mathematicians pool for computer opponents
+    const FAMOUS_MATHEMATICIANS = [
+      'Ada Lovelace',
+      'Leonhard Euler',
+      'Carl Gauss',
+      'Emmy Noether',
+      'Blaise Pascal',
+      'Hypatia',
+      'Srinivasa Ramanujan',
+      'Alan Turing',
+      'Sophie Germain',
+      'Pierre de Fermat',
+      'Euclid',
+      'Archimedes',
+      'Katherine Johnson',
+      'Maryam Mirzakhani',
+      'Isaac Newton',
+      'Fibonacci'
+    ];
+
+    let botNames = ['Ada Lovelace', 'Leonhard Euler', 'Carl Gauss'];
+    const BOT_ICONS = ['📐', '🧮', '🎓'];
+    const PLAYER_AVATAR_BG = [
+      'bg-indigo-600',
+      'bg-emerald-600',
+      'bg-amber-600',
+      'bg-fuchsia-600'
+    ];
+    const WHEEL_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899'];
+
+    function shuffleMathematicians() {
+      const pool = [...FAMOUS_MATHEMATICIANS];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      botNames = pool.slice(0, 3);
+    }
+
+    // ---------- Game State ----------
+    const MAX_ROUNDS = 8;
+    let botDifficulties = ['Easy', 'Medium', 'Hard'];
+
+    let state = {
+      round: 0,
+      deck: [],
+      players: [],
+      currentCards: [],
+      selectedCardIndices: [],
+      roundPlan: [],
+      skipRequested: false,
+      animating: false,
+      gameOverReason: '',
+      // Tie-breaker state
+      tieQueue: [],
+      resolvedStandings: [],
+      currentTieGroup: null,
+      wheelRotation: 0,
+      wheelSpinning: false
+    };
+
+    // ---------- Dice Roll Simulator State ----------
+    let simState = {
+      inputs: null,
+      trials: [],
+      totalNet: 0,
+      avgNet: 0,
+      page: 1,
+      pageSize: 100
+    };
+
+    // ---------- DOM References ----------
+    const screens = {
+      menu:         document.getElementById('screen-menu'),
+      setup:        document.getElementById('screen-setup'),
+      selection:    document.getElementById('screen-selection'),
+      animation:    document.getElementById('screen-animation'),
+      roundSummary: document.getElementById('screen-round-summary'),
+      tiebreaker:   document.getElementById('screen-tiebreaker'),
+      final:        document.getElementById('screen-final'),
+      simInput:     document.getElementById('screen-sim-input'),
+      simResults:   document.getElementById('screen-sim-results')
+    };
+
+    const scoreboardHeader  = document.getElementById('scoreboard-header');
+    const scoreboardPlayers = document.getElementById('scoreboard-players');
+    const roundBadge        = document.getElementById('round-badge');
+
+    // ---------- Screen Switcher ----------
+    function showScreen(name) {
+      Object.entries(screens).forEach(([key, el]) => {
+        if (!el) return;
+        if (key === name) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      const hideHeaderScreens = ['menu', 'setup', 'simInput', 'simResults'];
+      if (hideHeaderScreens.includes(name)) {
+        scoreboardHeader.classList.add('hidden');
+      } else {
+        scoreboardHeader.classList.remove('hidden');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ---------- Setup Screen Rendering ----------
+    function renderBotSetupCards() {
+      const container = document.getElementById('bot-setup-container');
+      container.innerHTML = '';
+
+      for (let i = 0; i < 3; i++) {
+        const currentDiff = botDifficulties[i];
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="font-display font-bold text-slate-800 text-base truncate">${BOT_ICONS[i]} ${escapeHtml(botNames[i])}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${DIFFICULTY_BADGE_COLORS[currentDiff]}">${currentDiff}</span>
+            </div>
+            <select data-bot-idx="${i}" class="bot-diff-select w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              ${DIFFICULTIES.map(d => `<option value="${d.key}" ${d.key === currentDiff ? 'selected' : ''}>${d.label}</option>`).join('')}
+            </select>
+          </div>
+        `;
+        container.appendChild(card);
+      }
+
+      container.querySelectorAll('.bot-diff-select').forEach(select => {
+        select.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.dataset.botIdx, 10);
+          botDifficulties[idx] = e.target.value;
+          renderBotSetupCards();
+        });
+      });
+    }
+
+    // ---------- Deck & Game Initialization ----------
+    function buildShuffledDeck() {
+      const deck = DICE_SETS.map(row => ({
+        setNumber: row[0],
+        numDice:   row[1],
+        minRoll:   row[2],
+        cost:      roundCents(row[3]),
+        payout:    roundCents(row[4])
+      }));
+      // Fisher-Yates shuffle so no set is ever drawn twice
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function startNewGame() {
+      const nameInput = document.getElementById('human-name-input').value.trim();
+      const humanName = nameInput || 'You';
+
+      state.round = 0;
+      state.deck = buildShuffledDeck();
+      state.currentCards = [];
+      state.selectedCardIndices = [];
+      state.roundPlan = [];
+      state.skipRequested = false;
+      state.animating = false;
+      state.gameOverReason = '';
+
+      state.players = [
+        {
+          id: 0,
+          name: humanName,
+          isHuman: true,
+          difficulty: 'Human',
+          icon: '🧑',
+          avatarBg: PLAYER_AVATAR_BG[0],
+          bankroll: 10.00,
+          roundStartBankroll: 10.00,
+          eliminated: false,
+          eliminatedRound: null,
+          wonTieBreaker: false,
+          tieBreakerPlace: null
+        },
+        ...botNames.map((bName, idx) => ({
+          id: idx + 1,
+          name: bName,
+          isHuman: false,
+          difficulty: botDifficulties[idx],
+          icon: BOT_ICONS[idx],
+          avatarBg: PLAYER_AVATAR_BG[idx + 1],
+          bankroll: 10.00,
+          roundStartBankroll: 10.00,
+          eliminated: false,
+          eliminatedRound: null,
+          wonTieBreaker: false,
+          tieBreakerPlace: null
+        }))
+      ];
+
+      startNextRound();
+    }
+
+    // ---------- Scoreboard Rendering ----------
+    function renderScoreboard(activePlayerId = null) {
+      roundBadge.textContent = `Round ${Math.min(state.round, MAX_ROUNDS)} / ${MAX_ROUNDS}`;
+      scoreboardPlayers.innerHTML = '';
+
+      state.players.forEach(p => {
+        const isActiveTurn = activePlayerId === p.id;
+        const pill = document.createElement('div');
+        pill.className = `rounded-xl px-3 py-2 border flex items-center justify-between gap-2 transition-all ${
+          p.eliminated
+            ? 'bg-slate-100 border-slate-200 opacity-60'
+            : isActiveTurn
+              ? 'bg-indigo-50 border-indigo-400 ring-2 ring-indigo-300 shadow-sm'
+              : 'bg-slate-50 border-slate-200'
+        }`;
+
+        const badge = p.isHuman
+          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">YOU</span>`
+          : `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${DIFFICULTY_BADGE_COLORS[p.difficulty]}">${p.difficulty}</span>`;
+
+        pill.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm">${p.icon}</span>
+              <span class="font-bold text-xs sm:text-sm text-slate-800 truncate">${escapeHtml(p.name)}</span>
+            </div>
+            <div class="mt-0.5 flex items-center gap-1">
+              ${badge}
+              ${p.eliminated ? `<span class="text-[10px] font-bold text-rose-600 uppercase">Out (R${p.eliminatedRound})</span>` : ''}
+            </div>
+          </div>
+          <div class="font-display font-bold text-base sm:text-lg ${p.eliminated ? 'text-slate-400 line-through' : 'text-emerald-600'} shrink-0">
+            ${formatMoney(p.bankroll)}
+          </div>
+        `;
+        scoreboardPlayers.appendChild(pill);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ---------- Round Lifecycle ----------
+    function startNextRound() {
+      // Check if 8 rounds have already been completed
+      if (state.round >= MAX_ROUNDS) {
+        state.gameOverReason = 'All 8 rounds have been completed!';
+        beginEndGame();
+        return;
+      }
+
+      state.round += 1;
+      state.selectedCardIndices = [];
+
+      // Draw 3 unique cards from the shuffled deck
+      state.currentCards = [
+        state.deck.pop(),
+        state.deck.pop(),
+        state.deck.pop()
+      ];
+
+      // Determine cheapest card on the board this round
+      const cheapestCost = Math.min(...state.currentCards.map(c => c.cost));
+
+      // Check eliminations: any active player who cannot afford ANY card is out for the rest of the game
+      state.players.forEach(p => {
+        p.roundStartBankroll = p.bankroll;
+        if (!p.eliminated && roundCents(p.bankroll) < cheapestCost) {
+          p.eliminated = true;
+          p.eliminatedRound = state.round;
+        }
+      });
+
+      const activePlayers = state.players.filter(p => !p.eliminated);
+
+      // Game over if only 1 (or 0) player can afford to purchase any cards on the board
+      if (activePlayers.length <= 1) {
+        if (activePlayers.length === 1) {
+          state.gameOverReason = `Only ${activePlayers[0].name} could afford to play in Round ${state.round}!`;
+        } else {
+          state.gameOverReason = `No players could afford any cards in Round ${state.round}!`;
+        }
+        renderScoreboard();
+        beginEndGame();
+        return;
+      }
+
+      renderScoreboard();
+      renderSelectionScreen();
+      showScreen('selection');
+    }
+
+    // ---------- Card Selection Screen ----------
+    function renderSelectionScreen() {
+      const human = state.players[0];
+      const grid = document.getElementById('cards-grid');
+      const elimBanner = document.getElementById('human-eliminated-banner');
+      const budgetBox = document.getElementById('budget-preview-box');
+      const heading = document.getElementById('selection-heading');
+      const subtext = document.getElementById('selection-subtext');
+      const purchaseWrapper = document.getElementById('purchase-cta-wrapper');
+
+      const selectedCost = roundCents(
+        state.selectedCardIndices.reduce((sum, idx) => sum + state.currentCards[idx].cost, 0)
+      );
+      const remainingBudget = roundCents(human.bankroll - selectedCost);
+
+      document.getElementById('remaining-budget-value').textContent = formatMoney(remainingBudget);
+      document.getElementById('selected-cost-value').textContent = formatMoney(selectedCost);
+
+      if (human.eliminated) {
+        elimBanner.classList.remove('hidden');
+        budgetBox.classList.add('hidden');
+        purchaseWrapper.classList.add('hidden');
+        heading.textContent = `Round ${state.round} Cards`;
+        subtext.textContent = 'You are eliminated. Watch the remaining computer opponents compete!';
+      } else {
+        elimBanner.classList.add('hidden');
+        budgetBox.classList.remove('hidden');
+        heading.textContent = 'Select 1 to 3 Cards to Purchase';
+        subtext.textContent = 'Tap a card to select it, or tap again to unselect. Cards beyond your remaining budget are greyed out.';
+
+        if (state.selectedCardIndices.length > 0) {
+          purchaseWrapper.classList.remove('hidden');
+          const count = state.selectedCardIndices.length;
+          document.getElementById('purchase-btn-summary').textContent =
+            `${count} ${count === 1 ? 'Card' : 'Cards'} • ${formatMoney(selectedCost)}`;
+        } else {
+          purchaseWrapper.classList.add('hidden');
+        }
+      }
+
+      grid.innerHTML = '';
+
+      state.currentCards.forEach((card, idx) => {
+        const isSelected = state.selectedCardIndices.includes(idx);
+        const canAfford = !human.eliminated && (isSelected || remainingBudget >= card.cost);
+        const isDisabled = human.eliminated || !canAfford;
+
+        const cardEl = document.createElement('button');
+        cardEl.type = 'button';
+        cardEl.disabled = isDisabled;
+        cardEl.className = `game-card text-left w-full rounded-3xl border-2 p-5 bg-white shadow-md flex flex-col justify-between relative overflow-hidden ${
+          isSelected
+            ? 'card-selected border-indigo-600 bg-indigo-50/40'
+            : isDisabled
+              ? 'card-disabled border-slate-200 bg-slate-100'
+              : 'border-slate-200 hover:border-indigo-400 cursor-pointer'
+        }`;
+
+        cardEl.innerHTML = `
+          <div>
+            <!-- Top Row: Set # + Selection Indicator -->
+            <div class="flex items-center justify-between mb-4">
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                Set #${card.setNumber}
+              </span>
+              ${
+                isSelected
+                  ? `<span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-600 text-white animate-pop">
+                       ✓ Selected
+                     </span>`
+                  : isDisabled && !human.eliminated
+                    ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-200 text-slate-500">
+                         Can't Afford
+                       </span>`
+                    : `<span class="text-xs font-semibold text-indigo-500">Tap to Select</span>`
+              }
+            </div>
+
+            <!-- Dice Count Hero -->
+            <div class="flex items-center gap-3 mb-4 bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-100 rounded-2xl p-3.5">
+              <div class="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                ${createMiniD20Svg(card.numDice)}
+              </div>
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-500">Number of Dice</div>
+                <div class="font-display text-2xl font-bold text-slate-800">${card.numDice} D20 Dice</div>
+              </div>
+            </div>
+
+            <!-- Stats List -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between py-2 px-3 rounded-xl bg-amber-50/80 border border-amber-200/70">
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-800">Min Roll to Win</span>
+                <span class="font-display text-lg font-bold text-amber-700">${card.minRoll} or higher</span>
+              </div>
+
+              <div class="flex items-center justify-between py-2 px-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Payout per Die</span>
+                <span class="font-display text-lg font-bold text-emerald-700">${formatMoney(card.payout)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cost Footer -->
+          <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Cost of Set</span>
+            <span class="font-display text-2xl font-bold ${isSelected ? 'text-indigo-700' : 'text-slate-800'}">
+              ${formatMoney(card.cost)}
+            </span>
+          </div>
+        `;
+
+        if (!isDisabled) {
+          cardEl.addEventListener('click', () => toggleCardSelection(idx));
+        }
+
+        grid.appendChild(cardEl);
+      });
+    }
+
+    function createMiniD20Svg(label) {
+      return `
+        <svg class="w-8 h-8" viewBox="0 0 64 64" fill="none">
+          <polygon points="32,4 58,18 58,46 32,60 6,46 6,18" fill="rgba(255,255,255,0.18)" stroke="white" stroke-width="3.5" stroke-linejoin="round"/>
+          <text x="32" y="39" text-anchor="middle" fill="white" font-family="Fredoka, sans-serif" font-weight="700" font-size="22">${label}</text>
+        </svg>
+      `;
+    }
+
+    function toggleCardSelection(idx) {
+      const pos = state.selectedCardIndices.indexOf(idx);
+      if (pos !== -1) {
+        state.selectedCardIndices.splice(pos, 1);
+      } else {
+        const human = state.players[0];
+        const currentSelectedCost = roundCents(
+          state.selectedCardIndices.reduce((s, i) => s + state.currentCards[i].cost, 0)
+        );
+        if (roundCents(human.bankroll - currentSelectedCost) >= state.currentCards[idx].cost) {
+          state.selectedCardIndices.push(idx);
+        }
+      }
+      renderSelectionScreen();
+    }
+
+    // ---------- Computer Opponent AI ----------
+    function chooseBotCards(bot, cards) {
+      const affordable = cards
+        .map((card, idx) => ({ card, idx, ev: computeEV(card) }))
+        .filter(item => item.card.cost <= roundCents(bot.bankroll));
+
+      if (affordable.length === 0) return [];
+
+      // Sort descending by Expected Value (random tie-break if identical EV)
+      const sorted = [...affordable].sort((a, b) => {
+        if (b.ev !== a.ev) return b.ev - a.ev;
+        return Math.random() - 0.5;
+      });
+
+      const pickByWeightedRank = (pBest, pMid) => {
+        if (sorted.length === 1) return [sorted[0].card];
+        const r = Math.random();
+        if (sorted.length === 2) {
+          const normBest = pBest / (pBest + (1 - pBest));
+          return [r < normBest ? sorted[0].card : sorted[1].card];
+        }
+        if (r < pBest) return [sorted[0].card];
+        if (r < pBest + pMid) return [sorted[1].card];
+        return [sorted[2].card];
+      };
+
+      switch (bot.difficulty) {
+        case 'Beginner': {
+          const randomItem = affordable[randInt(0, affordable.length - 1)];
+          return [randomItem.card];
+        }
+        case 'Easy':
+          return pickByWeightedRank(0.50, 0.25);
+        case 'Medium':
+          return pickByWeightedRank(0.75, 0.125);
+        case 'Hard':
+          return [sorted[0].card];
+        case 'Expert': {
+          const chosen = [];
+          let budgetLeft = roundCents(bot.bankroll);
+
+          chosen.push(sorted[0].card);
+          budgetLeft = roundCents(budgetLeft - sorted[0].card.cost);
+
+          if (sorted[0].ev > 0) {
+            for (let i = 1; i < sorted.length; i++) {
+              if (sorted[i].ev > 0 && sorted[i].card.cost <= budgetLeft) {
+                chosen.push(sorted[i].card);
+                budgetLeft = roundCents(budgetLeft - sorted[i].card.cost);
+              }
+            }
+          }
+          return chosen;
+        }
+        default:
+          return [sorted[0].card];
+      }
+    }
+
+    // ---------- Round Execution & Pre-Rolled Plan ----------
+    function beginRoundResolution() {
+      const plan = [];
+
+      // Build ordered plan starting with human, then Bot 1, Bot 2, Bot 3
+      state.players.forEach(player => {
+        if (player.eliminated) return;
+
+        let chosenCards = [];
+        if (player.isHuman) {
+          chosenCards = state.selectedCardIndices.map(i => state.currentCards[i]);
+        } else {
+          chosenCards = chooseBotCards(player, state.currentCards);
+        }
+
+        const cardExecutions = chosenCards.map(card => {
+          const rolls = [];
+          for (let d = 0; d < card.numDice; d++) {
+            const value = randInt(1, 20);
+            rolls.push({
+              value,
+              won: value >= card.minRoll,
+              payout: value >= card.minRoll ? card.payout : 0,
+              applied: false
+            });
+          }
+          return {
+            card,
+            costApplied: false,
+            rolls
+          };
+        });
+
+        if (cardExecutions.length > 0) {
+          plan.push({
+            player,
+            cardExecutions
+          });
+        }
+      });
+
+      state.roundPlan = plan;
+      state.skipRequested = false;
+      state.animating = true;
+
+      showScreen('animation');
+      runRoundAnimations();
+    }
+
+    // ---------- Cartoon D20 SVG Generator ----------
+    function createCartoonD20Html(dieIdx) {
+      return `
+        <div id="die-slot-${dieIdx}" class="flex flex-col items-center w-24 sm:w-28">
+          <div id="die-svg-wrap-${dieIdx}" class="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center transition-transform">
+            <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-md overflow-visible">
+              <defs>
+                <linearGradient id="d20Grad-${dieIdx}" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop id="d20Stop1-${dieIdx}" offset="0%" stop-color="#818cf8" />
+                  <stop id="d20Stop2-${dieIdx}" offset="100%" stop-color="#4338ca" />
+                </linearGradient>
+              </defs>
+              <!-- Outer Icosahedron Hexagon -->
+              <polygon
+                id="d20Outer-${dieIdx}"
+                points="50,4 90,27 90,73 50,96 10,73 10,27"
+                fill="url(#d20Grad-${dieIdx})"
+                stroke="#1e1b4b"
+                stroke-width="3.5"
+                stroke-linejoin="round"
+              />
+              <!-- Facet lines for cartoon 3D D20 look -->
+              <polygon
+                points="50,18 78,66 22,66"
+                fill="rgba(255,255,255,0.16)"
+                stroke="rgba(255,255,255,0.55)"
+                stroke-width="2"
+                stroke-linejoin="round"
+              />
+              <line x1="50" y1="4"  x2="50" y2="18" stroke="rgba(255,255,255,0.5)" stroke-width="2" />
+              <line x1="90" y1="27" x2="50" y2="18" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <line x1="10" y1="27" x2="50" y2="18" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <line x1="90" y1="27" x2="78" y2="66" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <line x1="10" y1="27" x2="22" y2="66" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <line x1="90" y1="73" x2="78" y2="66" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+              <line x1="10" y1="73" x2="22" y2="66" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+              <line x1="50" y1="96" x2="78" y2="66" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <line x1="50" y1="96" x2="22" y2="66" stroke="rgba(255,255,255,0.4)" stroke-width="1.8" />
+              <!-- Rolled Number -->
+              <text
+                id="d20Num-${dieIdx}"
+                x="50"
+                y="56"
+                text-anchor="middle"
+                fill="#ffffff"
+                font-family="Fredoka, sans-serif"
+                font-weight="700"
+                font-size="25"
+                style="text-shadow: 0 2px 4px rgba(0,0,0,0.35);"
+              >?</text>
+            </svg>
+          </div>
+          <!-- Payout slot (ONLY shown when die wins) -->
+          <div id="die-payout-${dieIdx}" class="h-7 mt-1 flex items-center justify-center"></div>
+        </div>
+      `;
+    }
+
+    function setDieColor(dieIdx, mode) {
+      const s1 = document.getElementById(`d20Stop1-${dieIdx}`);
+      const s2 = document.getElementById(`d20Stop2-${dieIdx}`);
+      if (!s1 || !s2) return;
+
+      if (mode === 'win') {
+        s1.setAttribute('stop-color', '#34d399');
+        s2.setAttribute('stop-color', '#059669');
+      } else if (mode === 'loss') {
+        s1.setAttribute('stop-color', '#94a3b8');
+        s2.setAttribute('stop-color', '#475569');
+      } else if (mode === 'rolling') {
+        s1.setAttribute('stop-color', '#fbbf24');
+        s2.setAttribute('stop-color', '#d97706');
+      } else {
+        s1.setAttribute('stop-color', '#818cf8');
+        s2.setAttribute('stop-color', '#4338ca');
+      }
+    }
+
+    function showBankrollDelta(amount) {
+      const deltaEl = document.getElementById('anim-bankroll-delta');
+      deltaEl.className = 'font-bold text-sm';
+      void deltaEl.offsetWidth; // restart animation
+      if (amount > 0) {
+        deltaEl.textContent = formatSignedMoney(amount);
+        deltaEl.classList.add('text-emerald-600', 'animate-delta');
+      } else if (amount < 0) {
+        deltaEl.textContent = formatSignedMoney(amount);
+        deltaEl.classList.add('text-rose-600', 'animate-delta');
+      }
+    }
+
+    // ---------- Sequential Animation Runner ----------
+    async function runRoundAnimations() {
+      const avatarEl = document.getElementById('anim-player-avatar');
+      const nameEl = document.getElementById('anim-player-name');
+      const counterEl = document.getElementById('anim-card-counter');
+      const liveBankEl = document.getElementById('anim-live-bankroll');
+      const setEl = document.getElementById('anim-card-set');
+      const ruleEl = document.getElementById('anim-card-rule');
+      const costEl = document.getElementById('anim-card-cost');
+      const payoutEl = document.getElementById('anim-card-payout');
+      const arenaEl = document.getElementById('dice-arena');
+      const statusEl = document.getElementById('anim-status-message');
+
+      for (const entry of state.roundPlan) {
+        if (state.skipRequested) break;
+        const player = entry.player;
+
+        avatarEl.className = `w-11 h-11 rounded-2xl ${player.avatarBg} text-white font-display font-bold text-lg flex items-center justify-center shadow-sm`;
+        avatarEl.textContent = player.icon;
+        nameEl.textContent = player.name;
+
+        for (let cIdx = 0; cIdx < entry.cardExecutions.length; cIdx++) {
+          if (state.skipRequested) break;
+          const exec = entry.cardExecutions[cIdx];
+          const card = exec.card;
+
+          counterEl.textContent = `Card ${cIdx + 1} of ${entry.cardExecutions.length}`;
+          setEl.textContent = `Set #${card.setNumber}`;
+          ruleEl.textContent = `${card.numDice} Dice (D20) • Roll ${card.minRoll}+ to Win`;
+          costEl.textContent = `-${formatMoney(card.cost)}`;
+          payoutEl.textContent = `+${formatMoney(card.payout)}`;
+
+          // Render all dice in the set before rolling
+          arenaEl.innerHTML = '';
+          for (let d = 0; d < card.numDice; d++) {
+            arenaEl.insertAdjacentHTML('beforeend', createCartoonD20Html(d));
+          }
+
+          // Display card, then subtract cost from player's bankroll
+          liveBankEl.textContent = formatMoney(player.bankroll);
+          renderScoreboard(player.id);
+          statusEl.textContent = `${player.name} purchased Set #${card.setNumber} for ${formatMoney(card.cost)}...`;
+
+          await interruptibleSleep(450);
+          if (state.skipRequested) break;
+
+          if (!exec.costApplied) {
+            player.bankroll = roundCents(player.bankroll - card.cost);
+            exec.costApplied = true;
+            liveBankEl.textContent = formatMoney(player.bankroll);
+            showBankrollDelta(-card.cost);
+            renderScoreboard(player.id);
+          }
+
+          await interruptibleSleep(450);
+          if (state.skipRequested) break;
+
+          // Roll each die one at a time (~2 seconds per die)
+          for (let d = 0; d < exec.rolls.length; d++) {
+            if (state.skipRequested) break;
+            const rollObj = exec.rolls[d];
+            const wrapEl = document.getElementById(`die-svg-wrap-${d}`);
+            const numEl = document.getElementById(`d20Num-${d}`);
+            const diePayoutEl = document.getElementById(`die-payout-${d}`);
+
+            statusEl.textContent = `Rolling Die ${d + 1} of ${card.numDice} (Need ${card.minRoll}+)...`;
+            setDieColor(d, 'rolling');
+            wrapEl.classList.add('d20-rolling');
+
+            // ~1.85s rolling tumble with rapidly changing faces
+            const rollDuration = 1850;
+            const tickMs = 95;
+            const ticks = Math.floor(rollDuration / tickMs);
+            for (let t = 0; t < ticks; t++) {
+              if (state.skipRequested) break;
+              numEl.textContent = randInt(1, 20);
+              await sleep(tickMs);
+            }
+            if (state.skipRequested) break;
+
+            // Land on final rolled value
+            wrapEl.classList.remove('d20-rolling');
+            numEl.textContent = rollObj.value;
+            wrapEl.classList.add('animate-pop');
+
+            if (rollObj.won) {
+              setDieColor(d, 'win');
+              if (!rollObj.applied) {
+                player.bankroll = roundCents(player.bankroll + rollObj.payout);
+                rollObj.applied = true;
+              }
+              diePayoutEl.innerHTML = `
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300 font-display font-bold text-sm animate-pop">
+                  +${formatMoney(rollObj.payout)}
+                </span>
+              `;
+              liveBankEl.textContent = formatMoney(player.bankroll);
+              showBankrollDelta(rollObj.payout);
+              renderScoreboard(player.id);
+              statusEl.textContent = `Die ${d + 1} rolled ${rollObj.value} — Winner! +${formatMoney(rollObj.payout)}`;
+              await interruptibleSleep(500);
+            } else {
+              setDieColor(d, 'loss');
+              rollObj.applied = true;
+              statusEl.textContent = `Die ${d + 1} rolled ${rollObj.value}.`;
+              await interruptibleSleep(250);
+            }
+          }
+
+          if (state.skipRequested) break;
+          await interruptibleSleep(500);
+        }
+      }
+
+      // If skipped, immediately apply all remaining unapplied costs and payouts
+      applyRemainingPlanInstantly();
+      state.animating = false;
+
+      // Only advance to Round Summary if user didn't bail out to Main Menu
+      if (!screens.menu.classList.contains('hidden')) return;
+
+      renderScoreboard();
+      renderRoundSummary();
+      showScreen('roundSummary');
+    }
+
+    async function interruptibleSleep(ms) {
+      const step = 60;
+      let elapsed = 0;
+      while (elapsed < ms) {
+        if (state.skipRequested) return;
+        const chunk = Math.min(step, ms - elapsed);
+        await sleep(chunk);
+        elapsed += chunk;
+      }
+    }
+
+    function applyRemainingPlanInstantly() {
+      state.roundPlan.forEach(entry => {
+        const player = entry.player;
+        entry.cardExecutions.forEach(exec => {
+          if (!exec.costApplied) {
+            player.bankroll = roundCents(player.bankroll - exec.card.cost);
+            exec.costApplied = true;
+          }
+          exec.rolls.forEach(rollObj => {
+            if (!rollObj.applied) {
+              if (rollObj.won) {
+                player.bankroll = roundCents(player.bankroll + rollObj.payout);
+              }
+              rollObj.applied = true;
+            }
+          });
+        });
+      });
+    }
+
+    // ---------- Round Summary Screen ----------
+    function renderRoundSummary() {
+      document.getElementById('summary-round-pill').textContent = `Round ${state.round} of ${MAX_ROUNDS} Complete`;
+      const tbody = document.getElementById('round-summary-tbody');
+      tbody.innerHTML = '';
+
+      state.players.forEach(p => {
+        const net = roundCents(p.bankroll - p.roundStartBankroll);
+        const netClass = net > 0
+          ? 'text-emerald-600 font-bold'
+          : net < 0
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 font-semibold';
+
+        const planEntry = state.roundPlan.find(entry => entry.player.id === p.id);
+        const purchasedCards = planEntry ? planEntry.cardExecutions.map(exec => exec.card) : [];
+        const cardsHtml = purchasedCards.length > 0
+          ? `<div class="flex flex-wrap gap-1.5">
+               ${purchasedCards.map(c => `
+                 <button
+                   type="button"
+                   data-set-number="${c.setNumber}"
+                   class="set-pill-btn inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200 hover:border-indigo-400 text-xs font-bold whitespace-nowrap transition cursor-pointer shadow-sm"
+                   title="Click to view Set #${c.setNumber} details"
+                 >
+                   Set #${c.setNumber}
+                 </button>
+               `).join('')}
+             </div>`
+          : `<span class="text-slate-400 font-semibold">—</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = p.eliminated ? 'bg-slate-50/70 opacity-65' : '';
+        tr.innerHTML = `
+          <td class="py-3.5 px-3">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">${p.icon}</span>
+              <div>
+                <div class="font-bold text-slate-800">${escapeHtml(p.name)}</div>
+                <div class="text-xs text-slate-500">
+                  ${p.isHuman ? 'Human' : p.difficulty}
+                  ${p.eliminated ? `• <span class="text-rose-600 font-semibold">Eliminated R${p.eliminatedRound}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="py-3.5 px-3">${cardsHtml}</td>
+          <td class="py-3.5 px-3 text-right font-semibold text-slate-600">${formatMoney(p.roundStartBankroll)}</td>
+          <td class="py-3.5 px-3 text-right ${netClass}">${p.eliminated ? '—' : formatSignedMoney(net)}</td>
+          <td class="py-3.5 px-3 text-right font-display font-bold text-lg text-slate-800">${formatMoney(p.bankroll)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const nextBtn = document.getElementById('btn-next-round');
+      nextBtn.textContent = state.round >= MAX_ROUNDS ? 'See Final Results' : `Start Round ${state.round + 1}`;
+    }
+
+    // ---------- Card Details Modal ----------
+    function openCardDetailModal(setNumber) {
+      let card = state.currentCards.find(c => c.setNumber === setNumber);
+      if (!card) {
+        const row = DICE_SETS.find(r => r[0] === setNumber);
+        if (!row) return;
+        card = {
+          setNumber: row[0],
+          numDice: row[1],
+          minRoll: row[2],
+          cost: roundCents(row[3]),
+          payout: roundCents(row[4])
+        };
+      }
+
+      document.getElementById('modal-card-set').textContent = `Set #${card.setNumber}`;
+      document.getElementById('modal-card-icon').innerHTML = createMiniD20Svg(card.numDice);
+      document.getElementById('modal-card-dice').textContent = `${card.numDice} D20 Dice`;
+      document.getElementById('modal-card-minroll').textContent = `${card.minRoll} or higher`;
+      document.getElementById('modal-card-payout').textContent = formatMoney(card.payout);
+      document.getElementById('modal-card-cost').textContent = formatMoney(card.cost);
+
+      const modal = document.getElementById('card-detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCardDetailModal() {
+      const modal = document.getElementById('card-detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ---------- End Game & Tie-Breaker System ----------
+    function beginEndGame() {
+      const sorted = [...state.players].sort((a, b) => b.bankroll - a.bankroll);
+
+      const groups = [];
+      for (const p of sorted) {
+        const last = groups[groups.length - 1];
+        if (last && roundCents(last[0].bankroll) === roundCents(p.bankroll)) {
+          last.push(p);
+        } else {
+          groups.push([p]);
+        }
+      }
+
+      state.resolvedStandings = [];
+      state.tieQueue = groups;
+      processNextStandingGroup();
+    }
+
+    function processNextStandingGroup() {
+      while (state.tieQueue.length > 0) {
+        const group = state.tieQueue.shift();
+        if (group.length === 1) {
+          state.resolvedStandings.push(group[0]);
+        } else {
+          const placeIndex = state.resolvedStandings.length + 1;
+          state.currentTieGroup = {
+            place: placeIndex,
+            players: group,
+            bankroll: group[0].bankroll
+          };
+          setupTieBreakerScreen();
+          showScreen('tiebreaker');
+          return;
+        }
+      }
+
+      renderFinalSummary();
+      showScreen('final');
+    }
+
+    function setupTieBreakerScreen() {
+      const { place, players, bankroll } = state.currentTieGroup;
+      document.getElementById('tiebreaker-title').textContent = `Breaking Tie for ${ordinal(place)} Place!`;
+      document.getElementById('tiebreaker-subtitle').textContent =
+        `${players.map(p => p.name).join(' & ')} are tied at ${formatMoney(bankroll)}. Spin to decide ${ordinal(place)} place!`;
+
+      const resBanner = document.getElementById('tiebreaker-result-banner');
+      resBanner.classList.add('hidden');
+      resBanner.textContent = '';
+
+      const spinBtn = document.getElementById('btn-spin-wheel');
+      spinBtn.disabled = false;
+      spinBtn.textContent = 'Spin the Wheel!';
+      spinBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+
+      const wheelGroup = document.getElementById('spinner-wheel-group');
+      wheelGroup.style.transition = 'none';
+      state.wheelRotation = 0;
+      wheelGroup.style.transform = 'rotate(0deg)';
+      wheelGroup.innerHTML = '';
+
+      const cx = 160;
+      const cy = 160;
+      const r = 148;
+      const sliceDeg = 360 / players.length;
+
+      players.forEach((p, idx) => {
+        const startAngle = idx * sliceDeg - 90;
+        const endAngle = (idx + 1) * sliceDeg - 90;
+        const midAngle = (startAngle + endAngle) / 2;
+
+        const x1 = cx + r * Math.cos((startAngle * Math.PI) / 180);
+        const y1 = cy + r * Math.sin((startAngle * Math.PI) / 180);
+        const x2 = cx + r * Math.cos((endAngle * Math.PI) / 180);
+        const y2 = cy + r * Math.sin((endAngle * Math.PI) / 180);
+        const largeArc = sliceDeg > 180 ? 1 : 0;
+
+        const pathData = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathData);
+        path.setAttribute('fill', WHEEL_COLORS[idx % WHEEL_COLORS.length]);
+        path.setAttribute('stroke', '#ffffff');
+        path.setAttribute('stroke-width', '3');
+        wheelGroup.appendChild(path);
+
+        const labelR = r * 0.62;
+        const lx = cx + labelR * Math.cos((midAngle * Math.PI) / 180);
+        const ly = cy + labelR * Math.sin((midAngle * Math.PI) / 180);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', lx);
+        text.setAttribute('y', ly);
+        text.setAttribute('fill', '#ffffff');
+        text.setAttribute('font-family', 'Fredoka, sans-serif');
+        text.setAttribute('font-weight', '700');
+        const baseFontSize = players.length > 2 ? 14 : 17;
+        const adjustedFontSize = p.name.length > 14 ? Math.max(11, baseFontSize - 3) : baseFontSize;
+        text.setAttribute('font-size', String(adjustedFontSize));
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('dominant-baseline', 'middle');
+        text.setAttribute('transform', `rotate(${midAngle + 90}, ${lx}, ${ly})`);
+        text.textContent = p.name;
+        wheelGroup.appendChild(text);
+      });
+
+      void wheelGroup.getBoundingClientRect();
+      wheelGroup.style.transition = 'transform 4.2s cubic-bezier(0.15, 0.85, 0.18, 1)';
+      state.wheelSpinning = false;
+    }
+
+    async function spinTieBreakerWheel() {
+      if (state.wheelSpinning || !state.currentTieGroup) return;
+      state.wheelSpinning = true;
+
+      const spinBtn = document.getElementById('btn-spin-wheel');
+      spinBtn.disabled = true;
+      spinBtn.textContent = 'Spinning...';
+      spinBtn.classList.add('opacity-60', 'cursor-not-allowed');
+
+      const { place, players } = state.currentTieGroup;
+      const winnerIdx = randInt(0, players.length - 1);
+      const sliceDeg = 360 / players.length;
+
+      const sliceCenter = winnerIdx * sliceDeg + sliceDeg / 2;
+      const jitter = (Math.random() - 0.5) * (sliceDeg * 0.55);
+      const targetAngle = 360 * 6 + (360 - (sliceCenter + jitter));
+
+      const wheelGroup = document.getElementById('spinner-wheel-group');
+      state.wheelRotation = targetAngle;
+      wheelGroup.style.transform = `rotate(${targetAngle}deg)`;
+
+      await sleep(4350);
+
+      const winner = players[winnerIdx];
+      winner.wonTieBreaker = true;
+      winner.tieBreakerPlace = place;
+
+      const resBanner = document.getElementById('tiebreaker-result-banner');
+      resBanner.textContent = `🎉 ${winner.name} wins the tie-breaker for ${ordinal(place)} place!`;
+      resBanner.classList.remove('hidden');
+
+      await sleep(1600);
+
+      state.resolvedStandings.push(winner);
+      const remaining = players.filter((_, idx) => idx !== winnerIdx);
+      if (remaining.length > 0) {
+        state.tieQueue.unshift(remaining);
+      }
+
+      state.currentTieGroup = null;
+      state.wheelSpinning = false;
+      processNextStandingGroup();
+    }
+
+    // ---------- Final Summary Screen ----------
+    function renderFinalSummary() {
+      document.getElementById('final-reason-text').textContent = state.gameOverReason || 'Game complete!';
+      const list = document.getElementById('final-standings-list');
+      list.innerHTML = '';
+
+      const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+      const cardStyles = [
+        'bg-gradient-to-r from-amber-50 to-yellow-50 border-amber-300 shadow-md',
+        'bg-slate-50 border-slate-300',
+        'bg-orange-50/60 border-orange-200',
+        'bg-white border-slate-200'
+      ];
+
+      state.resolvedStandings.forEach((p, idx) => {
+        const place = idx + 1;
+        const elimText = p.eliminated
+          ? `Eliminated in Round ${p.eliminatedRound}`
+          : 'Survived all rounds';
+
+        const row = document.createElement('div');
+        row.className = `rounded-2xl border-2 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${cardStyles[idx] || cardStyles[3]}`;
+
+        row.innerHTML = `
+          <div class="flex items-center gap-3">
+            <div class="text-3xl shrink-0">${medals[idx] || `${place}.`}</div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-display text-lg sm:text-xl font-bold text-slate-800">
+                  ${ordinal(place)} Place: ${escapeHtml(p.name)}
+                </span>
+                ${
+                  p.isHuman
+                    ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">YOU</span>`
+                    : `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${DIFFICULTY_BADGE_COLORS[p.difficulty]}">${p.difficulty}</span>`
+                }
+                ${
+                  p.wonTieBreaker
+                    ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
+                         ⚡ Won Tie-Breaker Spinner
+                       </span>`
+                    : ''
+                }
+              </div>
+              <div class="text-xs sm:text-sm text-slate-600 mt-0.5">${elimText}</div>
+            </div>
+          </div>
+
+          <div class="sm:text-right pl-10 sm:pl-0">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ending Bankroll</div>
+            <div class="font-display text-2xl font-bold text-emerald-600">${formatMoney(p.bankroll)}</div>
+          </div>
+        `;
+
+        list.appendChild(row);
+      });
+    }
+
+    // ---------- Dice Roll Simulator Engine ----------
+    function formatAverageExact(val) {
+      const sign = val > 0 ? '+' : val < 0 ? '-' : '';
+      const abs = Math.abs(val);
+      const fixed4 = abs.toFixed(4);
+      const trimmed = fixed4.replace(/0+$/, '');
+      const parts = trimmed.split('.');
+      const decimals = (parts[1] || '').length < 2 ? abs.toFixed(2) : trimmed;
+      return `${sign}$${decimals}`;
+    }
+
+    function runDiceSimulation() {
+      const numDice   = parseInt(document.getElementById('sim-num-dice').value, 10);
+      const minRoll   = parseInt(document.getElementById('sim-min-roll').value, 10);
+      const cost      = roundCents(parseFloat(document.getElementById('sim-cost').value));
+      const payout    = roundCents(parseFloat(document.getElementById('sim-payout').value));
+      const numTrials = parseInt(document.getElementById('sim-trials').value, 10);
+
+      const trials = new Array(numTrials);
+      let totalNetCents = 0;
+      const costCents = Math.round(cost * 100);
+      const payoutCents = Math.round(payout * 100);
+
+      for (let t = 0; t < numTrials; t++) {
+        let wins = 0;
+        for (let d = 0; d < numDice; d++) {
+          if (randInt(1, 20) >= minRoll) {
+            wins++;
+          }
+        }
+        const netCents = wins * payoutCents - costCents;
+        totalNetCents += netCents;
+        trials[t] = {
+          trialNum: t + 1,
+          wins,
+          net: netCents / 100
+        };
+      }
+
+      const totalNet = totalNetCents / 100;
+      const avgNet = totalNet / numTrials;
+
+      simState = {
+        inputs: { numDice, minRoll, cost, payout, numTrials },
+        trials,
+        totalNet,
+        avgNet,
+        page: 1,
+        pageSize: 100
+      };
+
+      renderSimulationResults();
+      showScreen('simResults');
+    }
+
+    function renderSimulationResults() {
+      const { numDice, minRoll, cost, payout, numTrials } = simState.inputs;
+
+      document.getElementById('sim-res-dice').textContent = `${numDice} D20`;
+      document.getElementById('sim-res-minroll').textContent = `${minRoll}+`;
+      document.getElementById('sim-res-cost').textContent = formatMoney(cost);
+      document.getElementById('sim-res-payout').textContent = formatMoney(payout);
+      document.getElementById('sim-res-trials').textContent = numTrials.toLocaleString();
+
+      const avgEl = document.getElementById('sim-res-average');
+      const avgRounded = roundCents(simState.avgNet);
+      avgEl.textContent = formatSignedMoney(avgRounded);
+      avgEl.className = `font-display text-4xl sm:text-5xl font-bold mt-2 ${
+        simState.avgNet > 0 ? 'text-emerald-600' : simState.avgNet < 0 ? 'text-rose-600' : 'text-slate-700'
+      }`;
+
+      const exactAvgStr = formatAverageExact(simState.avgNet);
+      document.getElementById('sim-res-average-work').textContent =
+        `Total Won/Lost (${formatSignedMoney(simState.totalNet)}) ÷ ${numTrials.toLocaleString()} ${numTrials === 1 ? 'trial' : 'trials'} = ${exactAvgStr} per trial`;
+
+      renderSimulationTablePage();
+    }
+
+    function renderSimulationTablePage() {
+      const { cost, payout, numTrials } = simState.inputs;
+      const usePagination = numTrials > 200;
+      const paginationBar = document.getElementById('sim-pagination-top');
+      const tbody = document.getElementById('sim-results-tbody');
+
+      let startIdx = 0;
+      let endIdx = numTrials;
+
+      if (usePagination) {
+        const totalPages = Math.ceil(numTrials / simState.pageSize);
+        simState.page = Math.max(1, Math.min(simState.page, totalPages));
+        startIdx = (simState.page - 1) * simState.pageSize;
+        endIdx = Math.min(startIdx + simState.pageSize, numTrials);
+
+        paginationBar.classList.remove('hidden');
+        paginationBar.classList.add('flex');
+        document.getElementById('sim-page-indicator').textContent = `Page ${simState.page} of ${totalPages}`;
+        document.getElementById('btn-sim-first').disabled = simState.page === 1;
+        document.getElementById('btn-sim-prev').disabled  = simState.page === 1;
+        document.getElementById('btn-sim-next').disabled  = simState.page === totalPages;
+        document.getElementById('btn-sim-last').disabled  = simState.page === totalPages;
+        document.getElementById('sim-jump-input').max = numTrials;
+      } else {
+        paginationBar.classList.add('hidden');
+        paginationBar.classList.remove('flex');
+      }
+
+      document.getElementById('sim-table-range-label').textContent =
+        `Showing ${(startIdx + 1).toLocaleString()}–${endIdx.toLocaleString()} of ${numTrials.toLocaleString()}`;
+
+      const payoutStr = formatMoney(payout);
+      const costStr = formatMoney(cost);
+      const rowsHtml = [];
+
+      for (let i = startIdx; i < endIdx; i++) {
+        const tr = simState.trials[i];
+        const netColor = tr.net > 0
+          ? 'text-emerald-600'
+          : tr.net < 0
+            ? 'text-rose-600'
+            : 'text-slate-700';
+
+        rowsHtml.push(`
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-2.5 px-3 font-bold text-slate-700 whitespace-nowrap">${tr.trialNum.toLocaleString()}</td>
+            <td class="py-2.5 px-3 text-center font-semibold text-slate-800">${tr.wins}</td>
+            <td class="py-2.5 px-3 text-right whitespace-nowrap">
+              <span class="text-slate-500 font-medium">${tr.wins} &bull; ${payoutStr} &minus; ${costStr} = </span>
+              <span class="font-display font-bold text-base ${netColor}">${formatSignedMoney(tr.net)}</span>
+            </td>
+          </tr>
+        `);
+      }
+
+      tbody.innerHTML = rowsHtml.join('');
+    }
+
+    // ---------- Return to Menu Confirm Modal ----------
+    function openMenuConfirmModal() {
+      const modal = document.getElementById('menu-confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeMenuConfirmModal() {
+      const modal = document.getElementById('menu-confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ---------- Event Listeners & Boot ----------
+    try {
+      // Main Menu Navigation
+      document.getElementById('btn-menu-single').addEventListener('click', () => {
+        renderBotSetupCards();
+        showScreen('setup');
+      });
+
+      document.getElementById('btn-menu-simulator').addEventListener('click', () => {
+        showScreen('simInput');
+      });
+
+      document.getElementById('btn-setup-back-menu').addEventListener('click', () => {
+        showScreen('menu');
+      });
+
+      document.getElementById('btn-shuffle-mathematicians').addEventListener('click', () => {
+        shuffleMathematicians();
+        renderBotSetupCards();
+      });
+
+      document.getElementById('btn-header-menu').addEventListener('click', () => {
+        openMenuConfirmModal();
+      });
+
+      document.getElementById('btn-cancel-menu-modal').addEventListener('click', closeMenuConfirmModal);
+      document.getElementById('btn-confirm-menu-modal').addEventListener('click', () => {
+        state.skipRequested = true;
+        state.animating = false;
+        closeMenuConfirmModal();
+        showScreen('menu');
+      });
+      document.getElementById('menu-confirm-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'menu-confirm-modal') {
+          closeMenuConfirmModal();
+        }
+      });
+
+      document.getElementById('btn-final-main-menu').addEventListener('click', () => {
+        showScreen('menu');
+      });
+
+      // Simulator Navigation & Actions
+      document.getElementById('btn-sim-input-back').addEventListener('click', () => {
+        showScreen('menu');
+      });
+
+      document.getElementById('btn-start-simulation').addEventListener('click', () => {
+        runDiceSimulation();
+      });
+
+      document.getElementById('btn-sim-edit-inputs').addEventListener('click', () => {
+        showScreen('simInput');
+      });
+
+      document.getElementById('btn-sim-results-menu').addEventListener('click', () => {
+        showScreen('menu');
+      });
+
+      document.getElementById('btn-sim-rerun').addEventListener('click', () => {
+        runDiceSimulation();
+      });
+
+      document.getElementById('btn-sim-first').addEventListener('click', () => {
+        simState.page = 1;
+        renderSimulationTablePage();
+      });
+      document.getElementById('btn-sim-prev').addEventListener('click', () => {
+        simState.page = Math.max(1, simState.page - 1);
+        renderSimulationTablePage();
+      });
+      document.getElementById('btn-sim-next').addEventListener('click', () => {
+        const totalPages = Math.ceil(simState.inputs.numTrials / simState.pageSize);
+        simState.page = Math.min(totalPages, simState.page + 1);
+        renderSimulationTablePage();
+      });
+      document.getElementById('btn-sim-last').addEventListener('click', () => {
+        simState.page = Math.ceil(simState.inputs.numTrials / simState.pageSize);
+        renderSimulationTablePage();
+      });
+
+      const jumpToTrial = () => {
+        const val = parseInt(document.getElementById('sim-jump-input').value, 10);
+        if (!Number.isNaN(val) && simState.inputs) {
+          const clamped = Math.max(1, Math.min(simState.inputs.numTrials, val));
+          simState.page = Math.ceil(clamped / simState.pageSize);
+          renderSimulationTablePage();
+        }
+      };
+
+      document.getElementById('btn-sim-jump').addEventListener('click', jumpToTrial);
+      document.getElementById('sim-jump-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') jumpToTrial();
+      });
+
+      // Single Player Game Listeners
+      document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+
+      document.getElementById('btn-purchase-cards').addEventListener('click', () => {
+        if (state.selectedCardIndices.length > 0) {
+          beginRoundResolution();
+        }
+      });
+
+      document.getElementById('btn-run-bots-round').addEventListener('click', () => {
+        state.selectedCardIndices = [];
+        beginRoundResolution();
+      });
+
+      document.getElementById('btn-skip-animations').addEventListener('click', () => {
+        if (state.animating) {
+          state.skipRequested = true;
+        }
+      });
+
+      document.getElementById('btn-next-round').addEventListener('click', () => {
+        startNextRound();
+      });
+
+      document.getElementById('btn-spin-wheel').addEventListener('click', () => {
+        spinTieBreakerWheel();
+      });
+
+      document.getElementById('btn-play-again').addEventListener('click', () => {
+        shuffleMathematicians();
+        renderBotSetupCards();
+        showScreen('setup');
+      });
+
+      // Click delegation for Set # pills in Round Summary
+      document.getElementById('round-summary-tbody').addEventListener('click', (e) => {
+        const btn = e.target.closest('.set-pill-btn');
+        if (!btn) return;
+        const setNum = parseInt(btn.dataset.setNumber, 10);
+        if (!Number.isNaN(setNum)) {
+          openCardDetailModal(setNum);
+        }
+      });
+
+      document.getElementById('btn-close-card-modal').addEventListener('click', closeCardDetailModal);
+      document.getElementById('btn-close-card-modal-x').addEventListener('click', closeCardDetailModal);
+      document.getElementById('card-detail-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'card-detail-modal') {
+          closeCardDetailModal();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeCardDetailModal();
+          closeMenuConfirmModal();
+        }
+      });
+
+      // Initial Boot
+      shuffleMathematicians();
+      renderBotSetupCards();
+      showScreen('menu');
+    } catch (err) {
+      console.error('Rolly Dice initialization error:', err);
+    }
+  </script>
+</body>
+</html>

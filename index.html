@@ -155,7 +155,7 @@
           </div>
           <h1 class="font-display text-4xl font-bold tracking-tight drop-shadow-sm">Rolly Dice</h1>
           <p class="mt-2 text-indigo-100 text-sm">
-            Sign in with your <span class="font-bold text-white">@mypanthers.org</span> school account to play.
+            Sign in or create an account with your <span class="font-bold text-white">@mypanthers.org</span> school email.
           </p>
         </div>
 
@@ -167,12 +167,47 @@
           </div>
 
           <!-- Login Form Content -->
-          <div id="login-form-area" class="space-y-5">
-            <!-- Error / Session Notice Banner -->
-            <div id="login-error-box" class="hidden rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700"></div>
+          <div id="login-form-area" class="space-y-4">
+            <!-- Sign In / Create Account Mode Switcher -->
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+              <button
+                id="tab-login-signin"
+                type="button"
+                class="py-2.5 px-3 rounded-xl text-sm font-display font-bold transition bg-white text-indigo-700 shadow-sm"
+              >
+                Sign In
+              </button>
+              <button
+                id="tab-login-signup"
+                type="button"
+                class="py-2.5 px-3 rounded-xl text-sm font-display font-bold transition text-slate-500 hover:text-slate-700"
+              >
+                Create Account
+              </button>
+            </div>
 
-            <!-- Type @mypanthers.org Email -->
-            <form id="login-email-form" class="space-y-3" novalidate>
+            <!-- Error / Success Notice Banners -->
+            <div id="login-error-box" class="hidden rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700"></div>
+            <div id="login-info-box" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-semibold text-emerald-800"></div>
+
+            <!-- Email & Password Form -->
+            <form id="login-email-form" class="space-y-3.5" novalidate>
+              <!-- Full Name (Create Account only) -->
+              <div id="login-name-group" class="hidden">
+                <label for="login-name-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Your Name
+                </label>
+                <input
+                  id="login-name-input"
+                  type="text"
+                  maxlength="32"
+                  autocomplete="name"
+                  placeholder="First &amp; Last Name"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+
+              <!-- @mypanthers.org Email -->
               <div>
                 <label for="login-email-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   School Email Address
@@ -185,39 +220,41 @@
                   class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                 />
               </div>
+
+              <!-- Password -->
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label for="login-password-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Password
+                  </label>
+                  <button
+                    id="btn-login-forgot"
+                    type="button"
+                    class="text-xs font-bold text-indigo-600 hover:text-indigo-500"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <input
+                  id="login-password-input"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="At least 6 characters"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+
               <button
-                id="btn-login-email"
+                id="btn-login-submit"
                 type="submit"
                 class="btn-arcade w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-display text-lg font-bold shadow-md shadow-indigo-500/25"
               >
-                Continue with School Email
+                Sign In
               </button>
             </form>
 
-            <!-- Divider -->
-            <div class="relative flex items-center justify-center">
-              <div class="border-t border-slate-200 w-full"></div>
-              <span class="bg-white px-3 text-xs font-bold uppercase tracking-wider text-slate-400">or</span>
-              <div class="border-t border-slate-200 w-full"></div>
-            </div>
-
-            <!-- Sign in with Google Button -->
-            <button
-              id="btn-login-google"
-              type="button"
-              class="btn-arcade w-full py-3.5 px-5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border-2 border-slate-200 hover:border-indigo-300 font-bold text-sm sm:text-base shadow-sm flex items-center justify-center gap-3 transition"
-            >
-              <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-                <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-              </svg>
-              <span>Sign in with Google (@mypanthers.org)</span>
-            </button>
-
-            <p class="text-center text-xs text-slate-500 leading-relaxed">
-              Only verified <span class="font-semibold text-slate-700">@mypanthers.org</span> accounts are accepted. Inactive accounts are automatically signed out after 1 hour.
+            <p id="login-mode-hint" class="text-center text-xs text-slate-500 leading-relaxed">
+              First time playing? Tap <span class="font-bold text-indigo-600">Create Account</span> above with your <span class="font-semibold text-slate-700">@mypanthers.org</span> email. Inactive accounts sign out automatically after 1 hour.
             </p>
           </div>
         </div>
@@ -2455,9 +2492,10 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth,
-      GoogleAuthProvider,
-      signInWithRedirect,
-      getRedirectResult,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      updateProfile,
+      sendPasswordResetEmail,
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -3915,6 +3953,9 @@
     /* ============================================================================
        AUTHENTICATION, PRESENCE & 1-HOUR INACTIVITY LOGOUT
        ============================================================================ */
+    let loginMode = 'signin'; // 'signin' | 'signup'
+    let pendingSignupName = null;
+
     function isAllowedEmail(email) {
       if (!email || typeof email !== 'string') return false;
       const cleaned = email.trim().toLowerCase();
@@ -3927,14 +3968,142 @@
         box.classList.add('hidden');
         box.textContent = '';
       } else {
+        showLoginInfo('');
         box.textContent = msg;
         box.classList.remove('hidden');
       }
     }
 
+    function showLoginInfo(msg) {
+      const box = document.getElementById('login-info-box');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+      } else {
+        box.textContent = msg;
+        box.classList.remove('hidden');
+      }
+    }
+
+    function setLoginMode(mode) {
+      loginMode = mode === 'signup' ? 'signup' : 'signin';
+      const isSignup = loginMode === 'signup';
+
+      const tabSignin = document.getElementById('tab-login-signin');
+      const tabSignup = document.getElementById('tab-login-signup');
+      const nameGroup = document.getElementById('login-name-group');
+      const forgotBtn = document.getElementById('btn-login-forgot');
+      const submitBtn = document.getElementById('btn-login-submit');
+      const pwInput = document.getElementById('login-password-input');
+      const hintEl = document.getElementById('login-mode-hint');
+
+      tabSignin.className = isSignup
+        ? 'py-2.5 px-3 rounded-xl text-sm font-display font-bold transition text-slate-500 hover:text-slate-700'
+        : 'py-2.5 px-3 rounded-xl text-sm font-display font-bold transition bg-white text-indigo-700 shadow-sm';
+
+      tabSignup.className = isSignup
+        ? 'py-2.5 px-3 rounded-xl text-sm font-display font-bold transition bg-white text-indigo-700 shadow-sm'
+        : 'py-2.5 px-3 rounded-xl text-sm font-display font-bold transition text-slate-500 hover:text-slate-700';
+
+      nameGroup.classList.toggle('hidden', !isSignup);
+      forgotBtn.classList.toggle('hidden', isSignup);
+      submitBtn.textContent = isSignup ? 'Create Account & Play' : 'Sign In';
+      pwInput.autocomplete = isSignup ? 'new-password' : 'current-password';
+      hintEl.innerHTML = isSignup
+        ? 'Choose a password (6+ characters) for Rolly Dice — it does not need to match your school Google password.'
+        : 'First time playing? Tap <span class="font-bold text-indigo-600">Create Account</span> above with your <span class="font-semibold text-slate-700">@mypanthers.org</span> email. Inactive accounts sign out automatically after 1 hour.';
+
+      showLoginError('');
+      showLoginInfo('');
+    }
+
     function setLoginLoading(isLoading) {
       document.getElementById('login-loading').classList.toggle('hidden', !isLoading);
       document.getElementById('login-form-area').classList.toggle('hidden', isLoading);
+    }
+
+    function formatAuthError(err) {
+      const code = err?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        return 'Email/Password sign-in is not turned on in Firebase yet. In Firebase Console → Security → Authentication → Sign-in method, enable Email/Password.';
+      }
+      if (code === 'auth/email-already-in-use') {
+        return 'An account for this @mypanthers.org email already exists. Switch to the "Sign In" tab!';
+      }
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        return 'Incorrect email or password. If this is your first visit, switch to the "Create Account" tab.';
+      }
+      if (code === 'auth/weak-password') {
+        return 'Password must be at least 6 characters long.';
+      }
+      if (code === 'auth/invalid-email') {
+        return 'Please enter a valid @mypanthers.org email address.';
+      }
+      if (code === 'auth/too-many-requests') {
+        return 'Too many failed attempts. Please wait a minute or click "Forgot password?".';
+      }
+      return err?.message || 'Sign-in failed. Please try again.';
+    }
+
+    async function handleEmailPasswordSubmit() {
+      showLoginError('');
+      showLoginInfo('');
+
+      const nameVal = document.getElementById('login-name-input').value.trim();
+      const emailVal = document.getElementById('login-email-input').value.trim().toLowerCase();
+      const passwordVal = document.getElementById('login-password-input').value;
+
+      if (loginMode === 'signup' && !nameVal) {
+        showLoginError('Please enter your name so classmates and your teacher can recognize you.');
+        return;
+      }
+      if (!emailVal) {
+        showLoginError('Please enter your @mypanthers.org email address.');
+        return;
+      }
+      if (!isAllowedEmail(emailVal)) {
+        showLoginError(`Only @${ALLOWED_DOMAIN} email addresses are allowed.`);
+        return;
+      }
+      if (!passwordVal || passwordVal.length < 6) {
+        showLoginError('Please enter a password with at least 6 characters.');
+        return;
+      }
+
+      try {
+        setLoginLoading(true);
+        if (loginMode === 'signup') {
+          pendingSignupName = nameVal;
+          const cred = await createUserWithEmailAndPassword(auth, emailVal, passwordVal);
+          try {
+            await updateProfile(cred.user, { displayName: nameVal });
+          } catch (e) {}
+        } else {
+          pendingSignupName = null;
+          await signInWithEmailAndPassword(auth, emailVal, passwordVal);
+        }
+        document.getElementById('login-password-input').value = '';
+      } catch (err) {
+        pendingSignupName = null;
+        setLoginLoading(false);
+        showLoginError(formatAuthError(err));
+      }
+    }
+
+    async function handleForgotPassword() {
+      showLoginError('');
+      showLoginInfo('');
+      const emailVal = document.getElementById('login-email-input').value.trim().toLowerCase();
+      if (!emailVal || !isAllowedEmail(emailVal)) {
+        showLoginError(`Enter your @${ALLOWED_DOMAIN} email address above first, then click "Forgot password?".`);
+        return;
+      }
+      try {
+        await sendPasswordResetEmail(auth, emailVal);
+        showLoginInfo(`Password reset link sent to ${emailVal}. Check your inbox (and spam folder).`);
+      } catch (err) {
+        showLoginError(formatAuthError(err));
+      }
     }
 
     async function updateUserPresence(status, lobbyId = null) {
@@ -3988,56 +4157,6 @@
         authState.inactivityTimerId = null;
       }
     }
-
-    async function launchGoogleSignIn(emailHint = null) {
-      showLoginError('');
-      const provider = new GoogleAuthProvider();
-      // Omit `hd` parameter so school Google Workspace SAML SSO redirects cleanly;
-      // @mypanthers.org domain enforcement still runs after login and in Firestore rules.
-      const params = { prompt: 'select_account' };
-      if (emailHint) {
-        params.login_hint = emailHint;
-      }
-      provider.setCustomParameters(params);
-
-      try {
-        setLoginLoading(true);
-        await signInWithRedirect(auth, provider);
-      } catch (err) {
-        setLoginLoading(false);
-        if (err.code === 'auth/unauthorized-domain') {
-          showLoginError(
-            `This domain (${window.location.hostname}) is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
-          );
-          return;
-        }
-        showLoginError(err.message || 'Sign-in failed. Please try again.');
-      }
-    }
-
-    // Handle redirect return results and surface any Google/Firebase auth errors
-    getRedirectResult(auth)
-      .then(async (result) => {
-        if (result && result.user) {
-          const signedEmail = (result.user.email || '').trim().toLowerCase();
-          if (!isAllowedEmail(signedEmail)) {
-            await signOut(auth);
-            setLoginLoading(false);
-            showLoginError(`Access denied for "${signedEmail}". Please sign in using a @${ALLOWED_DOMAIN} account.`);
-            showScreen('login');
-          }
-        }
-      })
-      .catch((err) => {
-        setLoginLoading(false);
-        if (err.code === 'auth/unauthorized-domain') {
-          showLoginError(
-            `This domain (${window.location.hostname}) is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
-          );
-          return;
-        }
-        showLoginError(err.message || 'Google sign-in redirect failed. Please try again.');
-      });
 
     async function handleSignOut(reasonMessage = '') {
       stopInactivityWatcher();
@@ -4184,7 +4303,18 @@
         return;
       }
 
-      const displayName = (user.displayName && user.displayName.trim()) ? user.displayName.trim() : email;
+      let resolvedName = pendingSignupName || (user.displayName && user.displayName.trim()) || '';
+      pendingSignupName = null;
+
+      if (!resolvedName) {
+        try {
+          const existingSnap = await getDoc(doc(db, 'users', user.uid));
+          if (existingSnap.exists() && existingSnap.data().name) {
+            resolvedName = existingSnap.data().name;
+          }
+        } catch (e) {}
+      }
+      const displayName = resolvedName || email;
       const isAdmin = ADMIN_EMAILS.includes(email);
 
       authState.user = user;
@@ -4209,19 +4339,29 @@
         nameInput.value = displayName.slice(0, 18);
       }
 
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          uid: user.uid,
-          email,
-          name: displayName,
-          role: isAdmin ? 'admin' : 'student',
-          status: 'online',
-          currentLobbyId: null,
-          lastActiveAt: Date.now()
-        },
-        { merge: true }
-      );
+      try {
+        await setDoc(
+          doc(db, 'users', user.uid),
+          {
+            uid: user.uid,
+            email,
+            name: displayName,
+            role: isAdmin ? 'admin' : 'student',
+            status: 'online',
+            currentLobbyId: null,
+            lastActiveAt: Date.now()
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        if (err?.code === 'permission-denied') {
+          showNotice(
+            'Firestore Rule Update Needed',
+            'Your account signed in! To sync multiplayer data with Email/Password accounts, remove the "email_verified == true" line from your Firestore Security Rules and click Publish.',
+            '🔧'
+          );
+        }
+      }
 
       startInactivityWatcher();
       startMyUserDocListener(user.uid);
@@ -8553,22 +8693,21 @@
       });
 
       // Login Screen Handlers
-      document.getElementById('login-email-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const emailVal = document.getElementById('login-email-input').value.trim().toLowerCase();
-        if (!emailVal) {
-          showLoginError('Please enter your @mypanthers.org email address.');
-          return;
-        }
-        if (!isAllowedEmail(emailVal)) {
-          showLoginError(`Only @${ALLOWED_DOMAIN} email addresses are allowed.`);
-          return;
-        }
-        launchGoogleSignIn(emailVal);
+      document.getElementById('tab-login-signin').addEventListener('click', () => {
+        setLoginMode('signin');
       });
 
-      document.getElementById('btn-login-google').addEventListener('click', () => {
-        launchGoogleSignIn(null);
+      document.getElementById('tab-login-signup').addEventListener('click', () => {
+        setLoginMode('signup');
+      });
+
+      document.getElementById('login-email-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleEmailPasswordSubmit();
+      });
+
+      document.getElementById('btn-login-forgot').addEventListener('click', () => {
+        handleForgotPassword();
       });
 
       document.getElementById('btn-sign-out').addEventListener('click', () => {
@@ -9070,6 +9209,7 @@
       shuffleMathematicians();
       renderBotSetupCards();
       setLoginLoading(true);
+      setLoginMode('signin');
       showScreen('login');
     } catch (err) {
       console.error('Rolly Dice initialization error:', err);

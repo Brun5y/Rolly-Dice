@@ -2456,7 +2456,8 @@
     import {
       getAuth,
       GoogleAuthProvider,
-      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -3991,7 +3992,9 @@
     async function launchGoogleSignIn(emailHint = null) {
       showLoginError('');
       const provider = new GoogleAuthProvider();
-      const params = { hd: ALLOWED_DOMAIN, prompt: 'select_account' };
+      // Omit `hd` parameter so school Google Workspace SAML SSO redirects cleanly;
+      // @mypanthers.org domain enforcement still runs after login and in Firestore rules.
+      const params = { prompt: 'select_account' };
       if (emailHint) {
         params.login_hint = emailHint;
       }
@@ -3999,31 +4002,42 @@
 
       try {
         setLoginLoading(true);
-        const result = await signInWithPopup(auth, provider);
-        const signedEmail = (result.user.email || '').toLowerCase();
-        if (!isAllowedEmail(signedEmail)) {
-          await signOut(auth);
-          setLoginLoading(false);
-          showLoginError(`Access denied for "${signedEmail}". Please sign in using a @${ALLOWED_DOMAIN} account.`);
-        }
+        await signInWithRedirect(auth, provider);
       } catch (err) {
         setLoginLoading(false);
-        if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
-          return;
-        }
         if (err.code === 'auth/unauthorized-domain') {
           showLoginError(
             `This domain (${window.location.hostname}) is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
           );
           return;
         }
-        if (err.code === 'auth/popup-blocked') {
-          showLoginError('Your browser blocked the Google sign-in popup. Please allow pop-ups for this site and try again.');
-          return;
-        }
         showLoginError(err.message || 'Sign-in failed. Please try again.');
       }
     }
+
+    // Handle redirect return results and surface any Google/Firebase auth errors
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (result && result.user) {
+          const signedEmail = (result.user.email || '').trim().toLowerCase();
+          if (!isAllowedEmail(signedEmail)) {
+            await signOut(auth);
+            setLoginLoading(false);
+            showLoginError(`Access denied for "${signedEmail}". Please sign in using a @${ALLOWED_DOMAIN} account.`);
+            showScreen('login');
+          }
+        }
+      })
+      .catch((err) => {
+        setLoginLoading(false);
+        if (err.code === 'auth/unauthorized-domain') {
+          showLoginError(
+            `This domain (${window.location.hostname}) is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+          return;
+        }
+        showLoginError(err.message || 'Google sign-in redirect failed. Please try again.');
+      });
 
     async function handleSignOut(reasonMessage = '') {
       stopInactivityWatcher();

@@ -4223,11 +4223,15 @@
 
       if (auth.currentUser) {
         try {
-          await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          const signOutUpdate = {
             status: 'offline',
             currentLobbyId: null,
             lastActiveAt: Date.now()
-          });
+          };
+          if (mpState.currentLobby?.isTournament && mpState.currentLobbyId) {
+            signOutUpdate.lastTournamentLobbyId = mpState.currentLobbyId;
+          }
+          await updateDoc(doc(db, 'users', auth.currentUser.uid), signOutUpdate);
         } catch (e) {}
       }
 
@@ -4287,6 +4291,77 @@
       );
     }
 
+    async function findOngoingTournamentReconnect(uid, existingUserData = null) {
+      try {
+        const tournSnap = await getDoc(doc(db, 'tournaments', 'current'));
+        if (!tournSnap.exists()) return { mode: 'none' };
+        const tData = tournSnap.data();
+
+        // Only reconnect if the tournament is still ongoing
+        if (!tData.status || tData.status === 'completed') {
+          return { mode: 'none' };
+        }
+
+        // Only reconnect if this student is part of the ongoing tournament
+        if (!tData.participants || !tData.participants[uid]) {
+          return { mode: 'none' };
+        }
+
+        // Case 1: Championship Match is underway
+        if (tData.status === 'championship' && tData.championshipLobbyId) {
+          const isFinalist = Array.isArray(tData.finalistUids) && tData.finalistUids.includes(uid);
+          if (isFinalist) {
+            const champSnap = await getDoc(doc(db, 'lobbies', tData.championshipLobbyId));
+            if (champSnap.exists()) {
+              const champLobby = champSnap.data();
+              if ((champLobby.players || []).some(p => p.uid === uid)) {
+                return { mode: 'lobby', lobbyId: champSnap.id };
+              }
+            }
+          }
+          // Non-finalists return straight to the tournament leaderboard / live championship spectator
+          return { mode: 'wait' };
+        }
+
+        // Case 2: Top-4 Cutoff Tie-Breaker Spinner is underway
+        if (tData.status === 'cutoff_tiebreaker') {
+          return { mode: 'wait' };
+        }
+
+        // Case 3: Preliminary Match (1, 2, or 3) is underway — find their active/last lobby
+        const currentLobbyIds = Array.isArray(tData.currentLobbyIds) ? tData.currentLobbyIds : [];
+        const savedLobbyId = existingUserData?.lastTournamentLobbyId || existingUserData?.currentLobbyId || null;
+        const orderedIds = savedLobbyId && currentLobbyIds.includes(savedLobbyId)
+          ? [savedLobbyId, ...currentLobbyIds.filter(id => id !== savedLobbyId)]
+          : currentLobbyIds;
+
+        for (const lobbyId of orderedIds) {
+          const lSnap = await getDoc(doc(db, 'lobbies', lobbyId));
+          if (!lSnap.exists()) continue;
+          const lData = lSnap.data();
+          if ((lData.players || []).some(p => p.uid === uid)) {
+            return { mode: 'lobby', lobbyId: lSnap.id };
+          }
+        }
+
+        // Fallback to their last saved tournament lobby if it still exists
+        if (savedLobbyId) {
+          const lSnap = await getDoc(doc(db, 'lobbies', savedLobbyId));
+          if (lSnap.exists()) {
+            const lData = lSnap.data();
+            if (lData.isTournament && (lData.players || []).some(p => p.uid === uid)) {
+              return { mode: 'lobby', lobbyId: lSnap.id };
+            }
+          }
+        }
+
+        return { mode: 'wait' };
+      } catch (err) {
+        console.warn('Tournament reconnect check skipped:', err.message);
+        return { mode: 'none' };
+      }
+    }
+
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setLoginLoading(false);
@@ -4306,14 +4381,17 @@
       let resolvedName = pendingSignupName || (user.displayName && user.displayName.trim()) || '';
       pendingSignupName = null;
 
-      if (!resolvedName) {
-        try {
-          const existingSnap = await getDoc(doc(db, 'users', user.uid));
-          if (existingSnap.exists() && existingSnap.data().name) {
-            resolvedName = existingSnap.data().name;
+      let existingUserData = null;
+      try {
+        const existingSnap = await getDoc(doc(db, 'users', user.uid));
+        if (existingSnap.exists()) {
+          existingUserData = existingSnap.data();
+          if (!resolvedName && existingUserData.name) {
+            resolvedName = existingUserData.name;
           }
-        } catch (e) {}
-      }
+        }
+      } catch (e) {}
+
       const displayName = resolvedName || email;
       const isAdmin = ADMIN_EMAILS.includes(email);
 
@@ -4339,20 +4417,26 @@
         nameInput.value = displayName.slice(0, 18);
       }
 
+      // Check if this student belongs to an ongoing class tournament so we can return them to their lobby
+      const reconnect = !isAdmin
+        ? await findOngoingTournamentReconnect(user.uid, existingUserData)
+        : { mode: 'none' };
+
+      const userPresencePayload = {
+        uid: user.uid,
+        email,
+        name: displayName,
+        role: isAdmin ? 'admin' : 'student',
+        status: reconnect.mode === 'lobby' ? 'playing' : 'online',
+        currentLobbyId: reconnect.mode === 'lobby' ? reconnect.lobbyId : null,
+        lastActiveAt: Date.now()
+      };
+      if (reconnect.mode === 'lobby') {
+        userPresencePayload.lastTournamentLobbyId = reconnect.lobbyId;
+      }
+
       try {
-        await setDoc(
-          doc(db, 'users', user.uid),
-          {
-            uid: user.uid,
-            email,
-            name: displayName,
-            role: isAdmin ? 'admin' : 'student',
-            status: 'online',
-            currentLobbyId: null,
-            lastActiveAt: Date.now()
-          },
-          { merge: true }
-        );
+        await setDoc(doc(db, 'users', user.uid), userPresencePayload, { merge: true });
       } catch (err) {
         if (err?.code === 'permission-denied') {
           showNotice(
@@ -4364,9 +4448,21 @@
       }
 
       startInactivityWatcher();
-      startMyUserDocListener(user.uid);
-      setLoginLoading(false);
-      showScreen('menu');
+
+      if (reconnect.mode === 'lobby') {
+        // Subscribe before attaching user-doc listener so it doesn't double-subscribe
+        subscribeToLobby(reconnect.lobbyId);
+        startMyUserDocListener(user.uid);
+        setLoginLoading(false);
+      } else if (reconnect.mode === 'wait') {
+        startMyUserDocListener(user.uid);
+        setLoginLoading(false);
+        openStudentTournamentWaitScreen();
+      } else {
+        startMyUserDocListener(user.uid);
+        setLoginLoading(false);
+        showScreen('menu');
+      }
     });
 
     /* ============================================================================
@@ -7335,7 +7431,8 @@
         for (const h of finalists) {
           updateDoc(doc(db, 'users', h.uid), {
             status: 'playing',
-            currentLobbyId: lobbyRef.id
+            currentLobbyId: lobbyRef.id,
+            lastTournamentLobbyId: lobbyRef.id
           }).catch(() => {});
         }
 
@@ -7858,6 +7955,7 @@
               updateDoc(doc(db, 'users', d.id), {
                 status: 'offline',
                 currentLobbyId: null,
+                lastTournamentLobbyId: null,
                 forceLoggedOutAt: now
               }).catch(() => {})
             );
@@ -7971,7 +8069,8 @@
           for (const h of humans) {
             await updateDoc(doc(db, 'users', h.uid), {
               status: 'playing',
-              currentLobbyId: lobbyRef.id
+              currentLobbyId: lobbyRef.id,
+              lastTournamentLobbyId: lobbyRef.id
             });
           }
         }
@@ -8083,7 +8182,8 @@
           for (const h of humans) {
             updateDoc(doc(db, 'users', h.uid), {
               status: 'playing',
-              currentLobbyId: lobbyRef.id
+              currentLobbyId: lobbyRef.id,
+              lastTournamentLobbyId: lobbyRef.id
             }).catch(() => {});
           }
         }

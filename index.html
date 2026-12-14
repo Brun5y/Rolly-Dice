@@ -1759,7 +1759,7 @@
           </div>
           <h1 class="font-display text-3xl font-bold">Active Users</h1>
           <p class="text-indigo-200 text-sm mt-1">
-            Click any student to assign, move, remove, create a lobby, or jump directly into their table.
+            Click any student to assign, move, remove, create a lobby, jump into their table, or log them out.
           </p>
         </div>
 
@@ -4265,9 +4265,12 @@
           if (!snap.exists()) return;
           const data = snap.data();
 
-          // Stage 4A: Detect Admin "Clear Active Users" force logout
+          // Stage 4A & Admin Single-User Logout: Detect Admin force logout
           if (!authState.isAdmin && data.forceLoggedOutAt && data.forceLoggedOutAt > authState.sessionStartedAt) {
-            handleSignOut('Your teacher cleared active users to start a new class period. Please sign in again when instructed.');
+            handleSignOut(
+              data.forceLogoutReason ||
+              'Your teacher cleared active users to start a new class period. Please sign in again when instructed.'
+            );
             return;
           }
 
@@ -8067,7 +8070,8 @@
                 status: 'offline',
                 currentLobbyId: null,
                 lastTournamentLobbyId: null,
-                forceLoggedOutAt: now
+                forceLoggedOutAt: now,
+                forceLogoutReason: 'Your teacher cleared active users to start a new class period. Please sign in again when instructed.'
               }).catch(() => {})
             );
           } else if (u.currentLobbyId || u.lastTournamentLobbyId) {
@@ -8585,6 +8589,16 @@
       const { user, category, lobby } = ctx;
       const body = document.getElementById('admin-user-modal-body');
 
+      const logoutBtnHtml = `
+        <button
+          type="button"
+          data-user-action="logout-user"
+          class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-base shadow-sm"
+        >
+          🚪 Log Out User
+        </button>
+      `;
+
       if (category === 'free') {
         body.innerHTML = `
           <p class="text-xs text-slate-600">Choose an action for <strong>${escapeHtml(user.name || user.email)}</strong>:</p>
@@ -8602,6 +8616,7 @@
           >
             ✨ Create a New Lobby &amp; Make Moderator
           </button>
+          ${logoutBtnHtml}
           <button
             type="button"
             data-user-action="cancel"
@@ -8626,7 +8641,7 @@
           <button
             type="button"
             data-user-action="remove-user"
-            class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-base shadow-sm"
+            class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-display font-bold text-base shadow-sm"
           >
             🚫 Remove User from Lobby
           </button>
@@ -8635,8 +8650,9 @@
             data-user-action="visit-waiting-lobby"
             class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white font-display font-bold text-base shadow-sm"
           >
-            🚪 Visit Lobby
+            📋 Visit Lobby
           </button>
+          ${logoutBtnHtml}
           <button
             type="button"
             data-user-action="cancel"
@@ -8674,12 +8690,49 @@
             👁️ Visit Lobby (Single Player Only)
           </button>
         `}
+        ${logoutBtnHtml}
         <button
           type="button"
           data-user-action="cancel"
           class="btn-admin-user-action btn-arcade w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"
         >
           Return to List of Active Users
+        </button>
+      `;
+    }
+
+    function renderAdminUserLogoutConfirm() {
+      const ctx = adminState.selectedUserForAction;
+      if (!ctx) return;
+      const { user, category, lobby } = ctx;
+      const body = document.getElementById('admin-user-modal-body');
+
+      let extraNote = 'They will be signed out immediately and removed from the Active Users list.';
+      if (category === 'waiting' && lobby) {
+        extraNote = `They will be removed from "${lobby.name}", signed out immediately, and cleared from Active Users.`;
+      } else if (category === 'playing' && lobby) {
+        extraNote = `They will be signed out of "${lobby.name}" immediately. If they were hosting the table, hosting will transfer automatically to another human player.`;
+      }
+
+      body.innerHTML = `
+        <div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-center space-y-2">
+          <div class="text-3xl">🚪</div>
+          <div class="font-display font-bold text-lg text-slate-800">Log Out ${escapeHtml(user.name || user.email)}?</div>
+          <p class="text-xs sm:text-sm text-slate-600">${escapeHtml(extraNote)}</p>
+        </div>
+        <button
+          type="button"
+          data-user-action="confirm-logout-user"
+          class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-base shadow-sm"
+        >
+          Yes, Log Out User
+        </button>
+        <button
+          type="button"
+          data-user-action="back-to-menu"
+          class="btn-admin-user-action btn-arcade w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"
+        >
+          Back
         </button>
       `;
     }
@@ -8908,6 +8961,53 @@
         });
       } catch (err) {
         showNotice('Could Not Remove User', err.message || 'Please try again.', '⚠️');
+      }
+    }
+
+    async function adminForceLogoutActiveUser(userRecord, lobby = null) {
+      if (!authState.isAdmin || !userRecord) return;
+      closeAdminUserActionModal();
+
+      try {
+        const now = Date.now();
+        const targetLobbyId = lobby?.id || userRecord.currentLobbyId || null;
+
+        if (targetLobbyId) {
+          // Detach safely if the lobby is still waiting
+          await detachStudentFromOldLobby(userRecord.uid, targetLobbyId);
+
+          // If the lobby is actively playing and this student was the host, hand off host to another human
+          const lobbyRef = doc(db, 'lobbies', targetLobbyId);
+          const lobbySnap = await getDoc(lobbyRef);
+          if (lobbySnap.exists()) {
+            const lData = lobbySnap.data();
+            if (lData.status === 'playing' && lData.game && lData.game.hostUid === userRecord.uid) {
+              const nextHuman = (lData.game.players || []).find(p => !p.isBot && p.uid !== userRecord.uid);
+              if (nextHuman) {
+                await updateDoc(lobbyRef, {
+                  'game.hostUid': nextHuman.uid,
+                  moderatorUid: nextHuman.uid,
+                  updatedAt: now
+                });
+              }
+            }
+          }
+        }
+
+        await updateDoc(doc(db, 'users', userRecord.uid), {
+          status: 'offline',
+          currentLobbyId: null,
+          forceLoggedOutAt: now,
+          forceLogoutReason: 'You were signed out by your teacher.'
+        });
+
+        showNotice(
+          'User Logged Out',
+          `${userRecord.name || userRecord.email} has been logged out and removed from Active Users.`,
+          '🚪'
+        );
+      } catch (err) {
+        showNotice('Could Not Log Out User', err.message || 'Please try again.', '⚠️');
       }
     }
 
@@ -9205,6 +9305,12 @@
           if (targetId) {
             openAdminSpectateScreen(targetId, 'adminUsers');
           }
+        } else if (action === 'logout-user') {
+          renderAdminUserLogoutConfirm();
+        } else if (action === 'back-to-menu') {
+          renderAdminUserActionMenu();
+        } else if (action === 'confirm-logout-user') {
+          adminForceLogoutActiveUser(user, lobby);
         }
       });
 

@@ -2757,6 +2757,7 @@
       lastSyncedRound: null,
       isSubmittingSelection: false,
       timerIntervalId: null,
+      summaryTimerIntervalId: null,
       resolvingRound: null,
       lastAnimatedRound: null,
       finishedAnimRound: null,
@@ -4220,6 +4221,7 @@
       }
       stopAdminSpectateTimer();
       stopMpRoundTimer();
+      stopMpSummaryTimer();
 
       if (auth.currentUser) {
         try {
@@ -4702,6 +4704,7 @@
         mpState.unsubCurrentLobby = null;
       }
       stopMpRoundTimer();
+      stopMpSummaryTimer();
       mpState.currentLobbyId = null;
       mpState.currentLobby = null;
       mpState.inMatch = false;
@@ -5006,6 +5009,7 @@
        MULTIPLAYER LIVE MATCH ENGINE — STAGE 2A & 2B (HOST-AUTHORITATIVE)
        ============================================================================ */
     const MP_TIMER_SECONDS = 60;
+    const MP_RESULTS_AUTO_ADVANCE_SECONDS = 15;
 
     function buildInitialGameState(allFourPlayers, hostUid) {
       const shuffledSetNumbers = DICE_SETS.map(r => r[0]);
@@ -5047,6 +5051,7 @@
         timerStartedAt: null,
         roundResult: null,
         summaryAcks: {},
+        summaryTimerStartedAt: null,
         tieBreaker: null,
         finalStandings: null,
         gameOverReason: ''
@@ -5100,6 +5105,77 @@
         clearInterval(mpState.timerIntervalId);
         mpState.timerIntervalId = null;
       }
+    }
+
+    function getMpSummaryRemainingSeconds(game) {
+      if (!game || !game.summaryTimerStartedAt) return null;
+      const elapsedMs = Date.now() - game.summaryTimerStartedAt;
+      return Math.max(0, Math.ceil((MP_RESULTS_AUTO_ADVANCE_SECONDS * 1000 - elapsedMs) / 1000));
+    }
+
+    function stopMpSummaryTimer() {
+      if (mpState.summaryTimerIntervalId) {
+        clearInterval(mpState.summaryTimerIntervalId);
+        mpState.summaryTimerIntervalId = null;
+      }
+    }
+
+    async function startMpSummaryTimerIfNeeded(lobbyId, targetRound) {
+      const lobbyRef = doc(db, 'lobbies', lobbyId);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(lobbyRef);
+          if (!snap.exists()) return;
+          const g = snap.data().game;
+          if (!g || g.phase !== 'results' || g.round !== targetRound || g.summaryTimerStartedAt) return;
+          tx.update(lobbyRef, {
+            'game.summaryTimerStartedAt': Date.now(),
+            updatedAt: Date.now()
+          });
+        });
+      } catch (err) {
+        console.warn('Start summary timer skipped:', err.message);
+      }
+    }
+
+    function ensureMpSummaryAutoAdvanceTimer(lobby) {
+      const game = lobby?.game;
+      if (!game || game.phase !== 'results' || !game.summaryTimerStartedAt) {
+        stopMpSummaryTimer();
+        return;
+      }
+
+      if (mpState.summaryTimerIntervalId) return;
+
+      mpState.summaryTimerIntervalId = setInterval(() => {
+        const latest = mpState.currentLobby;
+        const g = latest?.game;
+        if (!latest || !g || g.phase !== 'results' || !g.summaryTimerStartedAt) {
+          stopMpSummaryTimer();
+          return;
+        }
+
+        if (mpState.finishedAnimRound === g.round) {
+          const humans = (g.players || []).filter(p => !p.isBot);
+          const acks = g.summaryAcks || {};
+          const readyCount = humans.filter(p => acks[p.uid]).length;
+          const remSec = getMpSummaryRemainingSeconds(g);
+          const readyTextEl = document.getElementById('mp-summary-ready-text');
+          if (readyTextEl && remSec !== null) {
+            const label = g.round >= MAX_ROUNDS ? 'Final results' : `Round ${g.round + 1}`;
+            readyTextEl.textContent = `⏱️ ${label} in ${remSec}s • ${readyCount} / ${humans.length} players ready`;
+          }
+        }
+
+        const remainingMs = MP_RESULTS_AUTO_ADVANCE_SECONDS * 1000 - (Date.now() - g.summaryTimerStartedAt);
+        const shouldAdvance = isLocalUserGameHost(g) ? remainingMs <= 0 : remainingMs <= -2000;
+
+        if (shouldAdvance && mpState.advancingRound !== g.round) {
+          mpState.advancingRound = g.round;
+          stopMpSummaryTimer();
+          hostAdvanceToNextRound(latest.id, g.round);
+        }
+      }, 250);
     }
 
     function renderMpMatchBanner(lobby) {
@@ -5200,6 +5276,11 @@
       const game = lobby.game;
       if (!game) return;
 
+      // Abort any in-progress dice animation cleanly if the match already moved on
+      if (game.phase !== 'results' && state.animating) {
+        state.skipRequested = true;
+      }
+
       // Sync shared state for scoreboard & cards
       state.round = game.round;
       state.currentCards = game.currentCards || [];
@@ -5209,6 +5290,7 @@
       renderScoreboard();
 
       if (game.phase === 'selection') {
+        stopMpSummaryTimer();
         if (mpState.lastSyncedRound !== game.round) {
           mpState.lastSyncedRound = game.round;
           const mySel = game.selections?.[auth.currentUser?.uid];
@@ -5233,6 +5315,10 @@
       stopMpRoundTimer();
 
       if (game.phase === 'results' && game.roundResult) {
+        if (game.summaryTimerStartedAt) {
+          ensureMpSummaryAutoAdvanceTimer(lobby);
+        }
+
         if (mpState.lastAnimatedRound !== game.round) {
           mpState.lastAnimatedRound = game.round;
           playMultiplayerRoundAnimations(lobby);
@@ -5243,6 +5329,8 @@
         }
         return;
       }
+
+      stopMpSummaryTimer();
 
       if (game.phase === 'tiebreaker' && game.tieBreaker) {
         renderMpTieBreaker(lobby);
@@ -5368,6 +5456,7 @@
               plan
             },
             'game.summaryAcks': {},
+            'game.summaryTimerStartedAt': null,
             updatedAt: Date.now()
           });
         });
@@ -5460,10 +5549,12 @@
           await sleep(400);
 
           p.bankroll = roundCents(p.bankroll - card.cost);
-          liveBankEl.textContent = formatMoney(p.bankroll);
-          showBankrollDelta(-card.cost);
-          renderScoreboard(p.id);
-          if (!state.skipRequested) await sleep(450);
+          if (!state.skipRequested) {
+            liveBankEl.textContent = formatMoney(p.bankroll);
+            showBankrollDelta(-card.cost);
+            renderScoreboard(p.id);
+            await sleep(450);
+          }
 
           for (let d = 0; d < rolls.length; d++) {
             const roll = rolls[d];
@@ -5519,6 +5610,8 @@
         renderScoreboard();
         renderMultiplayerRoundSummary(latest);
         showScreen('roundSummary');
+        startMpSummaryTimerIfNeeded(latest.id, res.round);
+        ensureMpSummaryAutoAdvanceTimer(latest);
         checkHostAutoAdvanceSummary(latest);
       }
     }
@@ -5548,8 +5641,11 @@
 
       const bar = document.getElementById('mp-summary-ready-bar');
       bar.classList.remove('hidden');
-      document.getElementById('mp-summary-ready-text').textContent =
-        `${readyCount} / ${humans.length} players ready for the next round`;
+      const remSec = getMpSummaryRemainingSeconds(game);
+      const label = game.round >= MAX_ROUNDS ? 'Final results' : `Round ${game.round + 1}`;
+      document.getElementById('mp-summary-ready-text').textContent = remSec !== null
+        ? `⏱️ ${label} in ${remSec}s • ${readyCount} / ${humans.length} players ready`
+        : `${readyCount} / ${humans.length} players ready for the next round`;
 
       const forceBtn = document.getElementById('btn-mp-host-force-next');
       forceBtn.classList.toggle('hidden', !isLocalUserGameHost(game));
@@ -5587,6 +5683,7 @@
       const allReady = humans.every(p => acks[p.uid]);
       if (allReady && mpState.advancingRound !== game.round) {
         mpState.advancingRound = game.round;
+        stopMpSummaryTimer();
         hostAdvanceToNextRound(lobby.id, game.round);
       }
     }
@@ -5714,6 +5811,7 @@
             'game.timerStartedAt': null,
             'game.roundResult': null,
             'game.summaryAcks': {},
+            'game.summaryTimerStartedAt': null,
             updatedAt: Date.now()
           });
         });
@@ -9283,6 +9381,7 @@
         const lobby = mpState.currentLobby;
         if (lobby && lobby.game && lobby.game.phase === 'results' && isLocalUserGameHost(lobby.game)) {
           mpState.advancingRound = lobby.game.round;
+          stopMpSummaryTimer();
           hostAdvanceToNextRound(lobby.id, lobby.game.round);
         }
       });

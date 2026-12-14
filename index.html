@@ -1844,7 +1844,7 @@
                 <div class="text-2xl mb-1.5">🧹</div>
                 <h2 class="font-display text-xl font-bold text-slate-800">Clear Active Users</h2>
                 <p class="text-xs sm:text-sm text-slate-600 mt-1">
-                  Logs all non-admin students off the site between class periods so you can start a fresh tournament roster.
+                  Logs all non-admin students off the site, clears all active lobbies, and resets any ongoing tournament between class periods.
                 </p>
               </div>
               <button
@@ -1852,7 +1852,7 @@
                 type="button"
                 class="btn-arcade w-full py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-base shadow-sm"
               >
-                Clear Active Users
+                Clear Active Users &amp; Lobbies
               </button>
             </div>
 
@@ -2383,9 +2383,9 @@
     <div class="bg-white rounded-3xl border-2 border-rose-200 shadow-2xl w-full max-w-sm p-6 text-center space-y-4 animate-pop">
       <div class="text-4xl">🧹</div>
       <div>
-        <h3 class="font-display text-2xl font-bold text-slate-800">Clear All Active Users?</h3>
+        <h3 class="font-display text-2xl font-bold text-slate-800">Clear Active Users &amp; Lobbies?</h3>
         <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
-          This will immediately sign out all non-admin students currently logged into Rolly Dice so you can begin a fresh class period.
+          This will immediately sign out all non-admin students, delete all active lobbies, and reset any ongoing tournament so you can begin a fresh class period.
         </p>
       </div>
       <div class="grid grid-cols-2 gap-3 pt-1">
@@ -7943,15 +7943,28 @@
       const now = Date.now();
 
       try {
-        const snap = await getDocs(collection(db, 'users'));
-        let clearedCount = 0;
-        const updates = [];
+        // 1. Sign out all active non-admin students and clear saved lobby pointers
+        const usersSnap = await getDocs(collection(db, 'users'));
+        let clearedUsersCount = 0;
+        const userUpdates = [];
 
-        snap.forEach(d => {
+        usersSnap.forEach(d => {
           const u = d.data();
-          if (u.role !== 'admin' && u.status !== 'offline') {
-            clearedCount++;
-            updates.push(
+          if (u.role === 'admin') {
+            if (u.currentLobbyId) {
+              userUpdates.push(
+                updateDoc(doc(db, 'users', d.id), {
+                  status: 'online',
+                  currentLobbyId: null
+                }).catch(() => {})
+              );
+            }
+            return;
+          }
+
+          if (u.status !== 'offline') {
+            clearedUsersCount++;
+            userUpdates.push(
               updateDoc(doc(db, 'users', d.id), {
                 status: 'offline',
                 currentLobbyId: null,
@@ -7959,17 +7972,45 @@
                 forceLoggedOutAt: now
               }).catch(() => {})
             );
+          } else if (u.currentLobbyId || u.lastTournamentLobbyId) {
+            userUpdates.push(
+              updateDoc(doc(db, 'users', d.id), {
+                currentLobbyId: null,
+                lastTournamentLobbyId: null
+              }).catch(() => {})
+            );
           }
         });
 
-        await Promise.all(updates);
-        showNotice(
-          'Active Users Cleared',
-          clearedCount > 0
-            ? `Logged out ${clearedCount} active ${clearedCount === 1 ? 'student' : 'students'}. You are ready for the next class period!`
-            : 'There were no active non-admin users to log out.',
-          '🧹'
-        );
+        await Promise.all(userUpdates);
+
+        // 2. Delete all active lobbies (both waiting and in-progress games)
+        const lobbiesSnap = await getDocs(collection(db, 'lobbies'));
+        let clearedLobbiesCount = 0;
+        const lobbyDeletes = [];
+
+        lobbiesSnap.forEach(d => {
+          clearedLobbiesCount++;
+          lobbyDeletes.push(deleteDoc(doc(db, 'lobbies', d.id)).catch(() => {}));
+        });
+
+        await Promise.all(lobbyDeletes);
+
+        // 3. Reset the tournament record so no stale references remain for the next class
+        await deleteDoc(doc(db, 'tournaments', 'current')).catch(() => {});
+
+        let summaryMsg = '';
+        if (clearedUsersCount > 0 && clearedLobbiesCount > 0) {
+          summaryMsg = `Logged out ${clearedUsersCount} active ${clearedUsersCount === 1 ? 'student' : 'students'} and cleared ${clearedLobbiesCount} active ${clearedLobbiesCount === 1 ? 'lobby' : 'lobbies'}. You are ready for the next class period!`;
+        } else if (clearedUsersCount > 0) {
+          summaryMsg = `Logged out ${clearedUsersCount} active ${clearedUsersCount === 1 ? 'student' : 'students'}. No active lobbies needed to be cleared.`;
+        } else if (clearedLobbiesCount > 0) {
+          summaryMsg = `Cleared ${clearedLobbiesCount} active ${clearedLobbiesCount === 1 ? 'lobby' : 'lobbies'}. There were no active non-admin students to log out.`;
+        } else {
+          summaryMsg = 'There were no active non-admin students or active lobbies to clear.';
+        }
+
+        showNotice('Active Users & Lobbies Cleared', summaryMsg, '🧹');
       } catch (err) {
         showNotice('Clear Users Error', err.message || 'Please try again.', '⚠️');
       }

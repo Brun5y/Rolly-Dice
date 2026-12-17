@@ -1394,7 +1394,7 @@
             <div id="admin-alerts-list" class="space-y-2"></div>
           </div>
 
-          <!-- 4 Admin Feature Cards -->
+          <!-- Admin Feature Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <button
               id="btn-admin-create-lobby"
@@ -1434,6 +1434,23 @@
               <div class="text-2xl mb-2">🏆</div>
               <h3 class="font-display text-xl font-bold text-slate-800">Tournament Mode</h3>
               <p class="text-xs sm:text-sm text-slate-600 mt-1">Clear active users between class periods or run a 3-round + championship tournament.</p>
+            </button>
+
+            <button
+              id="btn-admin-class-periods"
+              type="button"
+              class="game-card text-left rounded-2xl border-2 border-fuchsia-200 hover:border-fuchsia-500 bg-fuchsia-50/40 p-5 shadow-sm cursor-pointer sm:col-span-2"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-2xl mb-1.5">📚</div>
+                  <h3 class="font-display text-xl font-bold text-slate-800">Class Periods &amp; Visitors</h3>
+                  <p class="text-xs sm:text-sm text-slate-600 mt-1">Sort current and past site visitors into class periods (individually or in bulk) so you can launch period-specific tournaments.</p>
+                </div>
+                <span class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200">
+                  Manage Roster →
+                </span>
+              </div>
             </button>
           </div>
 
@@ -1728,6 +1745,20 @@
             <!-- Populated live -->
           </div>
         </div>
+
+        <!-- Admin-Only Mid-Game Player Replacement Bar -->
+        <div id="spectate-admin-replace-bar" class="hidden pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2.5">
+          <div id="spectate-admin-replace-info" class="text-xs sm:text-sm text-indigo-100 font-semibold">
+            🛡️ Select a student tab above to remove them and replace them with a computer player.
+          </div>
+          <button
+            id="btn-spectate-replace-player"
+            type="button"
+            class="hidden btn-arcade px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-display font-bold text-xs sm:text-sm shadow-sm shrink-0"
+          >
+            🤖 Remove &amp; Replace with Bot
+          </button>
+        </div>
       </div>
 
       <!-- Dynamic Read-Only POV Stage -->
@@ -1861,7 +1892,7 @@
                 <div class="text-2xl mb-1.5">🚀</div>
                 <h2 class="font-display text-xl font-bold text-slate-800">Start Tournament</h2>
                 <p class="text-xs sm:text-sm text-slate-600 mt-1">
-                  Automatically groups all active students into balanced lobbies (minimizing and evenly spreading Hard bots) and launches Match 1 immediately.
+                  Automatically groups all active students into balanced lobbies (minimizing and evenly spreading Medium bots) and launches Match 1 immediately.
                 </p>
               </div>
               <button
@@ -1875,17 +1906,71 @@
           </div>
 
           <!-- Live Roster & Balanced Grouping Preview -->
-          <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 space-y-3">
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-display text-lg font-bold text-slate-800">Active Student Roster Preview</h3>
-              <span id="tourn-roster-count" class="text-xs font-bold px-3 py-1 rounded-full bg-indigo-100 text-indigo-800">
-                0 Active Students
-              </span>
+              <div>
+                <h3 class="font-display text-lg font-bold text-slate-800">Tournament Participant Roster</h3>
+                <p class="text-xs text-slate-500">Filter by class period and click ✕ on any student you do not want in this tournament.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  id="btn-tourn-manage-periods"
+                  type="button"
+                  class="btn-arcade px-3 py-1.5 rounded-xl bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200 text-xs font-bold"
+                >
+                  📚 Sort Visitors into Periods
+                </button>
+                <span id="tourn-roster-count" class="text-xs font-bold px-3 py-1 rounded-full bg-indigo-100 text-indigo-800">
+                  0 Selected
+                </span>
+              </div>
             </div>
-            <div id="tourn-balance-summary" class="text-xs sm:text-sm font-semibold text-slate-600">
-              Waiting for students to sign in...
+
+            <!-- Class Period Filter Bar -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border border-slate-200 rounded-xl p-3">
+              <div>
+                <label for="tourn-period-filter" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Select Class Period for Tournament
+                </label>
+                <select
+                  id="tourn-period-filter"
+                  class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                >
+                  <option value="__all__">All Active Students</option>
+                </select>
+              </div>
+              <div class="flex flex-col justify-center">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Balanced Grouping Plan</div>
+                <div id="tourn-balance-summary" class="text-xs sm:text-sm font-semibold text-slate-700">
+                  Waiting for students to sign in...
+                </div>
+              </div>
             </div>
-            <div id="tourn-roster-chips" class="flex flex-wrap gap-2"></div>
+
+            <!-- Included Students Chips -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                Included in Tournament (click ✕ to remove)
+              </div>
+              <div id="tourn-roster-chips" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Excluded Students Tray (Shown when 1+ active students are excluded) -->
+            <div id="tourn-excluded-panel" class="hidden pt-3 border-t border-slate-200 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="tourn-excluded-label" class="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+                  Removed from This Tournament (0)
+                </span>
+                <button
+                  id="btn-tourn-restore-excluded"
+                  type="button"
+                  class="btn-arcade px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold"
+                >
+                  ↺ Restore All
+                </button>
+              </div>
+              <div id="tourn-excluded-chips" class="flex flex-wrap gap-2"></div>
+            </div>
           </div>
 
           <!-- Active Tournament Live Monitor (Shown once a tournament has started) -->
@@ -2141,6 +2226,135 @@
             >
               Return to Main Menu
             </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- SCREEN 21: ADMIN CLASS PERIODS & VISITORS  -->
+    <!-- ========================================== -->
+    <section id="screen-admin-periods" class="hidden flex-1 flex flex-col py-2 space-y-5">
+      <div class="bg-white/95 backdrop-blur-md border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+        <div class="bg-gradient-to-r from-slate-800 via-fuchsia-900 to-indigo-900 px-6 py-6 text-white">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <button
+              id="btn-admin-periods-back"
+              type="button"
+              class="btn-arcade inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/25 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              <span id="admin-periods-back-label">Admin Console</span>
+            </button>
+            <span id="admin-periods-total-pill" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400 text-slate-900">
+              📚 0 Visitors
+            </span>
+          </div>
+          <h1 class="font-display text-3xl font-bold">Class Periods &amp; Visitors</h1>
+          <p class="text-fuchsia-100 text-sm mt-1">
+            Sort current and past visitors into class periods. Assignments persist across sessions and let you filter tournaments by period.
+          </p>
+        </div>
+
+        <div class="p-5 sm:p-7 space-y-6">
+          <!-- Manage Class Periods Panel -->
+          <div class="rounded-2xl border border-fuchsia-200 bg-fuchsia-50/40 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-display text-lg font-bold text-slate-800">Manage Class Periods</h2>
+                <p class="text-xs text-slate-500">Add custom period labels (e.g., "Hour 1 - Algebra") or remove periods you don't use.</p>
+              </div>
+              <form id="admin-add-period-form" class="flex items-center gap-2">
+                <input
+                  id="admin-new-period-input"
+                  type="text"
+                  maxlength="28"
+                  placeholder="New period name..."
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 w-44 sm:w-52"
+                />
+                <button
+                  type="submit"
+                  class="btn-arcade px-3.5 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-display font-bold text-sm shadow-sm shrink-0"
+                >
+                  ➕ Add
+                </button>
+              </form>
+            </div>
+            <div id="admin-periods-tags-list" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Filter & Search Controls -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div>
+              <label for="periods-search-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                Search Student
+              </label>
+              <input
+                id="periods-search-input"
+                type="text"
+                placeholder="Name or email..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label for="periods-filter-select" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                Filter by Class Period
+              </label>
+              <select
+                id="periods-filter-select"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="__all__">All Periods</option>
+              </select>
+            </div>
+            <div>
+              <label for="periods-status-select" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                Visitor Status
+              </label>
+              <select
+                id="periods-status-select"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="all">All Visitors (Current &amp; Past)</option>
+                <option value="active">🟢 Currently Active Only</option>
+                <option value="past">⚪ Offline / Past Visitors Only</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bulk Selection & Assignment Bar -->
+          <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs sm:text-sm font-bold text-slate-700">
+              <input
+                id="periods-select-all-cb"
+                type="checkbox"
+                class="w-4 h-4 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span id="periods-selected-summary">Select All Visible (0 selected)</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                id="periods-bulk-target-select"
+                class="px-3 py-1.5 rounded-xl border border-indigo-300 bg-white text-xs sm:text-sm font-semibold text-slate-800"
+              >
+                <option value="">Unassigned</option>
+              </select>
+              <button
+                id="btn-periods-bulk-assign"
+                type="button"
+                disabled
+                class="btn-arcade px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm shadow-sm"
+              >
+                Assign Selected
+              </button>
+            </div>
+          </div>
+
+          <!-- Grouped Visitors Roster -->
+          <div id="admin-periods-visitors-container" class="space-y-5">
+            <!-- Populated live from Firestore -->
           </div>
         </div>
       </div>
@@ -2430,6 +2644,88 @@
   </div>
 
   <!-- ========================================== -->
+  <!-- ADMIN: MID-GAME REPLACE PLAYER WITH BOT    -->
+  <!-- ========================================== -->
+  <div
+    id="admin-replace-player-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="bg-white rounded-3xl border-2 border-rose-200 shadow-2xl w-full max-w-md overflow-hidden animate-pop">
+      <div class="bg-gradient-to-r from-rose-600 to-orange-600 px-5 py-4 text-white flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-rose-100">Mid-Game Player Removal</div>
+          <h3 class="font-display text-xl font-bold truncate">Replace Student with Computer</h3>
+        </div>
+        <button
+          id="btn-replace-modal-x"
+          type="button"
+          class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center font-bold shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-1.5">
+          <div class="font-display font-bold text-lg text-slate-800" id="replace-modal-player-name">Student Name</div>
+          <p class="text-xs sm:text-sm text-slate-600" id="replace-modal-desc">
+            This student will be removed from the match immediately and replaced by a computer player starting with their exact bankroll.
+          </p>
+          <div id="replace-modal-last-human-warn" class="hidden mt-2 rounded-xl bg-amber-100 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">
+            ⚠️ This is the last human player in this lobby. Replacing them will automatically complete the remaining rounds with bots.
+          </div>
+        </div>
+
+        <div>
+          <label for="replace-modal-difficulty" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+            Replacement Computer Difficulty
+          </label>
+          <select
+            id="replace-modal-difficulty"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
+          >
+            <option value="Beginner">Beginner</option>
+            <option value="Easy">Easy</option>
+            <option value="Medium" selected>Medium (Default)</option>
+            <option value="Hard">Hard</option>
+            <option value="Expert">Expert</option>
+          </select>
+        </div>
+
+        <label id="replace-modal-tourn-opt" class="hidden flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 cursor-pointer">
+          <input
+            id="replace-modal-tourn-checkbox"
+            type="checkbox"
+            checked
+            class="mt-0.5 w-4 h-4 rounded border-amber-400 text-rose-600 focus:ring-rose-500"
+          />
+          <span class="text-xs font-semibold text-amber-900 leading-relaxed">
+            Also remove this student from remaining tournament rounds (Match 2/3 &amp; Leaderboard) so they are not assigned to future tables.
+          </span>
+        </label>
+
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button
+            id="btn-replace-modal-cancel"
+            type="button"
+            class="btn-arcade py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"
+          >
+            Cancel
+          </button>
+          <button
+            id="btn-replace-modal-confirm"
+            type="button"
+            class="btn-arcade py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-display font-bold text-base shadow-sm"
+          >
+            Replace Player
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
   <!-- RETURN TO MENU CONFIRMATION MODAL          -->
   <!-- ========================================== -->
   <div
@@ -2533,6 +2829,7 @@
       // Additional admin emails can be added here later
     ];
     const INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 1 hour
+    const DEFAULT_CLASS_PERIODS = ['Period 1', 'Period 2', 'Period 3', 'Period 4', 'Period 5', 'Period 6', 'Period 7'];
 
     /* ============================================================================
        ROLLY DICE — COMPLETE GAME, MULTIPLAYER LOBBY & SIMULATOR ENGINE
@@ -2737,6 +3034,16 @@
       unsubViewUsers: null,
       unsubViewUsersLobbies: null,
       selectedUserForAction: null,
+      pendingReplaceTarget: null,
+      // Class Periods & Visitor Sorting
+      classPeriods: [...DEFAULT_CLASS_PERIODS],
+      allVisitors: [],
+      unsubPeriodsUsers: null,
+      periodsReturnScreen: 'adminHub',
+      periodsSearch: '',
+      periodsFilter: '__all__',
+      periodsStatusFilter: 'all',
+      periodsSelectedUids: new Set(),
       // Stage 4A: Class Tournament Mode
       tournUsers: [],
       tournLobbies: [],
@@ -2746,7 +3053,9 @@
       unsubTournDoc: null,
       scoringInFlight: new Set(),
       tournShowAllRanks: false,
-      lastCutoffSpinId: null
+      lastCutoffSpinId: null,
+      tournPeriodFilter: '__all__',
+      tournExcludedUids: new Set()
     };
 
     let mpState = {
@@ -2798,6 +3107,7 @@
       adminLobbies: document.getElementById('screen-admin-lobbies'),
       adminSpectate: document.getElementById('screen-admin-spectate'),
       adminUsers:   document.getElementById('screen-admin-users'),
+      adminPeriods: document.getElementById('screen-admin-periods'),
       adminTournament: document.getElementById('screen-admin-tournament'),
       tournWait:    document.getElementById('screen-tourn-wait')
     };
@@ -2861,6 +3171,10 @@
           adminState.unsubViewUsersLobbies();
           adminState.unsubViewUsersLobbies = null;
         }
+      }
+      if (name !== 'adminPeriods' && adminState.unsubPeriodsUsers) {
+        adminState.unsubPeriodsUsers();
+        adminState.unsubPeriodsUsers = null;
       }
       if (name !== 'adminTournament') {
         if (adminState.unsubTournUsers) {
@@ -4203,6 +4517,10 @@
         adminState.unsubViewUsersLobbies();
         adminState.unsubViewUsersLobbies = null;
       }
+      if (adminState.unsubPeriodsUsers) {
+        adminState.unsubPeriodsUsers();
+        adminState.unsubPeriodsUsers = null;
+      }
       if (adminState.unsubTournUsers) {
         adminState.unsubTournUsers();
         adminState.unsubTournUsers = null;
@@ -4403,6 +4721,11 @@
       authState.user = user;
       authState.profile = { uid: user.uid, email, name: displayName };
       authState.isAdmin = isAdmin;
+      if (isAdmin && Array.isArray(existingUserData?.classPeriods) && existingUserData.classPeriods.length > 0) {
+        adminState.classPeriods = existingUserData.classPeriods.filter(p => typeof p === 'string' && p.trim());
+      } else if (isAdmin) {
+        adminState.classPeriods = [...DEFAULT_CLASS_PERIODS];
+      }
       authState.sessionStartedAt = Date.now();
       authState.lastClickAt = Date.now();
 
@@ -4739,9 +5062,18 @@
           mpState.currentLobby = lobby;
 
           const amInLobby = (lobby.players || []).some(p => p.uid === auth.currentUser?.uid);
-          if (!amInLobby && lobby.status === 'waiting') {
+          if (!amInLobby) {
+            const wasPlaying = lobby.status === 'playing' || mpState.inMatch;
+            if (state.animating) state.skipRequested = true;
             cleanupCurrentLobbyListener();
             await updateUserPresence('online', null);
+            if (wasPlaying) {
+              showNotice(
+                'Removed from Match',
+                'Your teacher removed you from the match and replaced your seat with a computer player. Returning to the Main Menu.',
+                '🚪'
+              );
+            }
             showScreen('menu');
             return;
           }
@@ -5034,7 +5366,7 @@
         email: p.email || null,
         isHuman: !p.isBot,
         isBot: Boolean(p.isBot),
-        difficulty: p.isBot ? (p.difficulty || 'Hard') : 'Human',
+        difficulty: p.isBot ? (p.difficulty || 'Medium') : 'Human',
         icon: p.isBot ? BOT_ICONS[idx % BOT_ICONS.length] : '🧑',
         avatarBg: PLAYER_AVATAR_BG[idx % PLAYER_AVATAR_BG.length],
         bankroll: 10.00,
@@ -6021,6 +6353,8 @@
         openAdminViewLobbiesScreen();
       } else if (targetScreen === 'adminUsers') {
         openAdminViewUsersScreen();
+      } else if (targetScreen === 'adminPeriods') {
+        openAdminClassPeriodsScreen('adminHub');
       } else if (targetScreen === 'adminTournament') {
         openAdminTournamentScreen();
       } else if (targetScreen === 'adminHub') {
@@ -6780,6 +7114,35 @@
       }).join('');
 
       const povPlayer = players.find(p => p.uid === adminState.spectatePovUid) || players[0];
+
+      // Update Admin-only mid-game removal bar (hidden from student championship spectators and completed matches)
+      const replaceBar = document.getElementById('spectate-admin-replace-bar');
+      const replaceInfo = document.getElementById('spectate-admin-replace-info');
+      const replaceBtn = document.getElementById('btn-spectate-replace-player');
+      const canAdminReplace = Boolean(
+        authState.isAdmin &&
+        adminState.spectateReturnScreen !== 'tournWait' &&
+        game.phase !== 'final'
+      );
+
+      if (canAdminReplace) {
+        replaceBar.classList.remove('hidden');
+        if (povPlayer && !povPlayer.isBot) {
+          replaceInfo.innerHTML = `🛡️ Admin Control: Remove <strong>${escapeHtml(povPlayer.name)}</strong> (${formatMoney(povPlayer.bankroll)}) and hand their seat to a computer player.`;
+          replaceBtn.textContent = `🤖 Remove ${povPlayer.name.length > 14 ? povPlayer.name.slice(0, 13) + '…' : povPlayer.name} & Replace with Bot`;
+          replaceBtn.classList.remove('hidden');
+        } else {
+          const hasAnyHumans = players.some(p => !p.isBot);
+          replaceInfo.textContent = hasAnyHumans
+            ? '🛡️ Admin Control: Select any student tab above to remove them and replace them with a computer player.'
+            : '🛡️ All seats in this match are controlled by computer players.';
+          replaceBtn.classList.add('hidden');
+        }
+      } else {
+        replaceBar.classList.add('hidden');
+        replaceBtn.classList.add('hidden');
+      }
+
       const stageEl = document.getElementById('spectate-stage-body');
       if (!povPlayer) {
         stageEl.innerHTML = '';
@@ -7504,7 +7867,7 @@
           name: bName,
           email: null,
           isBot: true,
-          difficulty: 'Hard'
+          difficulty: 'Medium'
         }));
 
         const tablePlayers = [...humanEntries, ...botEntries];
@@ -7728,6 +8091,12 @@
         (snap) => {
           const list = [];
           snap.forEach(d => list.push({ uid: d.id, ...d.data() }));
+          // Sync admin's saved classPeriods list if present
+          const myAdminDoc = list.find(u => u.uid === auth.currentUser?.uid);
+          if (myAdminDoc && Array.isArray(myAdminDoc.classPeriods) && myAdminDoc.classPeriods.length > 0) {
+            adminState.classPeriods = myAdminDoc.classPeriods.filter(p => typeof p === 'string' && p.trim());
+          }
+          adminState.allVisitors = list.filter(u => u.role !== 'admin');
           adminState.tournUsers = list.filter(isActiveNonAdminUser).sort((a, b) =>
             (a.name || a.email || '').localeCompare(b.name || b.email || '')
           );
@@ -7757,19 +8126,87 @@
       );
     }
 
-    function renderAdminTournamentHub() {
-      const students = adminState.tournUsers || [];
-      const n = students.length;
-      const activeTourn = adminState.activeTournament;
+    function getAvailableClassPeriods(extraUsers = []) {
+      const seen = new Set();
+      const result = [];
+      (adminState.classPeriods || DEFAULT_CLASS_PERIODS).forEach(p => {
+        const clean = String(p || '').trim();
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          result.push(clean);
+        }
+      });
+      extraUsers.forEach(u => {
+        const clean = String(u?.classPeriod || '').trim();
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          result.push(clean);
+        }
+      });
+      return result;
+    }
 
-      document.getElementById('tourn-roster-count').textContent = `${n} Active ${n === 1 ? 'Student' : 'Students'}`;
+    function getTournamentPeriodFilteredUsers() {
+      const allActive = adminState.tournUsers || [];
+      const filter = adminState.tournPeriodFilter || '__all__';
+      if (filter === '__all__') return allActive;
+      if (filter === '__unassigned__') {
+        return allActive.filter(u => !String(u.classPeriod || '').trim());
+      }
+      return allActive.filter(u => String(u.classPeriod || '').trim() === filter);
+    }
+
+    function getSelectedTournamentRoster() {
+      const excluded = adminState.tournExcludedUids || new Set();
+      return getTournamentPeriodFilteredUsers().filter(u => !excluded.has(u.uid));
+    }
+
+    function renderAdminTournamentHub() {
+      const allActive = adminState.tournUsers || [];
+      const activeTourn = adminState.activeTournament;
+      const isRunning = Boolean(activeTourn && activeTourn.status && activeTourn.status !== 'completed');
+
+      // Populate Class Period selector dropdown with live active student counts
+      const periods = getAvailableClassPeriods([...(adminState.allVisitors || []), ...allActive]);
+      const filterSelect = document.getElementById('tourn-period-filter');
+      if (filterSelect) {
+        const validFilterValues = new Set(['__all__', '__unassigned__', ...periods]);
+        if (!validFilterValues.has(adminState.tournPeriodFilter)) {
+          adminState.tournPeriodFilter = '__all__';
+        }
+        const unassignedActiveCount = allActive.filter(u => !String(u.classPeriod || '').trim()).length;
+        const optionsHtml = [
+          `<option value="__all__">All Active Students (${allActive.length} active)</option>`,
+          ...periods.map(p => {
+            const cnt = allActive.filter(u => String(u.classPeriod || '').trim() === p).length;
+            return `<option value="${escapeHtml(p)}">${escapeHtml(p)} (${cnt} active)</option>`;
+          }),
+          `<option value="__unassigned__">Unassigned Only (${unassignedActiveCount} active)</option>`
+        ].join('');
+        filterSelect.innerHTML = optionsHtml;
+        filterSelect.value = adminState.tournPeriodFilter;
+        filterSelect.disabled = isRunning;
+      }
+
+      const periodFiltered = getTournamentPeriodFilteredUsers();
+      const excludedSet = adminState.tournExcludedUids || new Set();
+      const includedStudents = periodFiltered.filter(u => !excludedSet.has(u.uid));
+      const excludedStudents = periodFiltered.filter(u => excludedSet.has(u.uid));
+      const n = includedStudents.length;
+
+      document.getElementById('tourn-roster-count').textContent =
+        `${n} Selected${excludedStudents.length > 0 ? ` • ${excludedStudents.length} Removed` : ''}`;
 
       const summaryEl = document.getElementById('tourn-balance-summary');
       const startBtn = document.getElementById('btn-tourn-start');
       const statusPill = document.getElementById('admin-tourn-status-pill');
 
       if (n === 0) {
-        summaryEl.textContent = 'No active students are currently logged in. Ask your class to sign in with their @mypanthers.org accounts.';
+        summaryEl.textContent = allActive.length === 0
+          ? 'No active students are currently logged in. Ask your class to sign in with their @mypanthers.org accounts.'
+          : periodFiltered.length === 0
+            ? 'No active students are currently logged in for this class period.'
+            : 'All active students in this filter have been removed. Click "Restore All" or add students back to start.';
         startBtn.disabled = true;
         startBtn.classList.add('opacity-50', 'cursor-not-allowed');
       } else {
@@ -7780,26 +8217,53 @@
         const distParts = [];
         if (extraLobbies > 0) {
           const botsA = 4 - (baseHumans + 1);
-          distParts.push(`${extraLobbies} ${extraLobbies === 1 ? 'lobby' : 'lobbies'} with ${baseHumans + 1} students & ${botsA} Hard ${botsA === 1 ? 'bot' : 'bots'}`);
+          distParts.push(`${extraLobbies} ${extraLobbies === 1 ? 'lobby' : 'lobbies'} with ${baseHumans + 1} students & ${botsA} Medium ${botsA === 1 ? 'bot' : 'bots'}`);
         }
         const remLobbies = numLobbies - extraLobbies;
         if (remLobbies > 0) {
           const botsB = 4 - baseHumans;
-          distParts.push(`${remLobbies} ${remLobbies === 1 ? 'lobby' : 'lobbies'} with ${baseHumans} students & ${botsB} Hard ${botsB === 1 ? 'bot' : 'bots'}`);
+          distParts.push(`${remLobbies} ${remLobbies === 1 ? 'lobby' : 'lobbies'} with ${baseHumans} students & ${botsB} Medium ${botsB === 1 ? 'bot' : 'bots'}`);
         }
-        summaryEl.textContent = `Grouping plan: ${numLobbies} ${numLobbies === 1 ? 'lobby' : 'lobbies'} (${totalBots} Hard ${totalBots === 1 ? 'bot' : 'bots'} total) — ${distParts.join(', ')}.`;
+        summaryEl.textContent = `${numLobbies} ${numLobbies === 1 ? 'lobby' : 'lobbies'} (${totalBots} Medium ${totalBots === 1 ? 'bot' : 'bots'} total) — ${distParts.join(', ')}.`;
 
-        const isRunning = Boolean(activeTourn && activeTourn.status && activeTourn.status !== 'completed');
         startBtn.disabled = isRunning;
         startBtn.classList.toggle('opacity-50', isRunning);
         startBtn.classList.toggle('cursor-not-allowed', isRunning);
       }
 
-      document.getElementById('tourn-roster-chips').innerHTML = students.map(u => `
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-700">
-          🧑 ${escapeHtml(u.name || u.email)}
-        </span>
-      `).join('');
+      const chipsEl = document.getElementById('tourn-roster-chips');
+      chipsEl.innerHTML = includedStudents.length === 0
+        ? `<span class="text-xs text-slate-400 italic">No students currently selected.</span>`
+        : includedStudents.map(u => {
+            const pTag = u.classPeriod
+              ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">${escapeHtml(u.classPeriod)}</span>`
+              : '';
+            const removeBtn = !isRunning
+              ? `<button type="button" data-tourn-exclude-uid="${escapeHtml(u.uid)}" title="Remove from tournament" class="btn-tourn-exclude-user ml-0.5 w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-500 text-rose-700 hover:text-white inline-flex items-center justify-center text-[11px] font-bold transition cursor-pointer">✕</button>`
+              : '';
+            return `
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white border border-emerald-200 text-slate-700 shadow-sm">
+                <span>🧑 ${escapeHtml(u.name || u.email)}</span>
+                ${pTag}
+                ${removeBtn}
+              </span>
+            `;
+          }).join('');
+
+      const excludedPanel = document.getElementById('tourn-excluded-panel');
+      if (excludedStudents.length > 0 && !isRunning) {
+        excludedPanel.classList.remove('hidden');
+        document.getElementById('tourn-excluded-label').textContent =
+          `Removed from This Tournament (${excludedStudents.length})`;
+        document.getElementById('tourn-excluded-chips').innerHTML = excludedStudents.map(u => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-800">
+            <span class="line-through opacity-75">${escapeHtml(u.name || u.email)}</span>
+            <button type="button" data-tourn-restore-uid="${escapeHtml(u.uid)}" class="btn-tourn-restore-user px-1.5 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition cursor-pointer">+ Add</button>
+          </span>
+        `).join('');
+      } else {
+        excludedPanel.classList.add('hidden');
+      }
 
       const activePanel = document.getElementById('tourn-active-panel');
       const hasTournData = Boolean(activeTourn && activeTourn.status);
@@ -7821,8 +8285,9 @@
           statusPill.textContent = '⚡ Top-4 Tie-Breaker';
           document.getElementById('tourn-active-heading').textContent = '⚡ Championship Cutoff Tie-Breaker';
         } else {
+          const periodSuffix = activeTourn.classPeriodLabel ? ` • ${activeTourn.classPeriodLabel}` : '';
           statusPill.textContent = `🏆 Match ${matchNum} of 3`;
-          document.getElementById('tourn-active-heading').textContent = `Preliminary Match ${matchNum} of 3`;
+          document.getElementById('tourn-active-heading').textContent = `Preliminary Match ${matchNum} of 3${periodSuffix}`;
         }
 
         const lobbyIds = activeTourn.currentLobbyIds || [];
@@ -8120,11 +8585,17 @@
 
     async function startClassTournament() {
       if (!authState.isAdmin) return;
-      const students = adminState.tournUsers || [];
+      const students = getSelectedTournamentRoster();
       if (students.length === 0) {
-        showNotice('No Active Students', 'Wait for students to sign in before starting a tournament.', '⚠️');
+        showNotice('No Students Selected', 'Select at least one active student (or change the class period filter) before starting a tournament.', '⚠️');
         return;
       }
+      const periodFilterVal = adminState.tournPeriodFilter || '__all__';
+      const classPeriodLabel = periodFilterVal === '__all__'
+        ? null
+        : periodFilterVal === '__unassigned__'
+          ? 'Unassigned'
+          : periodFilterVal;
 
       const startBtn = document.getElementById('btn-tourn-start');
       startBtn.disabled = true;
@@ -8175,7 +8646,7 @@
             name: bName,
             email: null,
             isBot: true,
-            difficulty: 'Hard'
+            difficulty: 'Medium'
           }));
 
           const tablePlayers = [...humanEntries, ...botEntries];
@@ -8221,6 +8692,7 @@
         await setDoc(doc(db, 'tournaments', 'current'), {
           status: 'prelim_1',
           currentMatchNumber: 1,
+          classPeriodLabel,
           currentLobbyIds: createdLobbyIds,
           scoredLobbyIds: [],
           participants,
@@ -8285,7 +8757,7 @@
             name: bName,
             email: null,
             isBot: true,
-            difficulty: 'Hard'
+            difficulty: 'Medium'
           }));
 
           const tablePlayers = [...humanEntries, ...botEntries];
@@ -8471,7 +8943,10 @@
               class="btn-admin-active-user btn-arcade text-left rounded-2xl border-2 border-emerald-200 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 p-3.5 flex items-center justify-between gap-2 transition cursor-pointer"
             >
               <div class="min-w-0">
-                <div class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</span>
+                  ${u.classPeriod ? `<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">${escapeHtml(u.classPeriod)}</span>` : ''}
+                </div>
                 <div class="text-xs text-slate-500 truncate">${escapeHtml(u.email || '')}</div>
               </div>
               <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-600 text-white">Manage →</span>
@@ -8503,7 +8978,10 @@
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="text-sm shrink-0">${isMod ? '👑' : '👤'}</span>
                   <div class="min-w-0">
-                    <div class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</span>
+                      ${u.classPeriod ? `<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">${escapeHtml(u.classPeriod)}</span>` : ''}
+                    </div>
                     <div class="text-[11px] text-slate-500 truncate">${escapeHtml(u.email || '')}</div>
                   </div>
                 </div>
@@ -8543,7 +9021,10 @@
               class="btn-admin-active-user btn-arcade text-left rounded-2xl border-2 border-indigo-200 hover:border-indigo-500 bg-indigo-50/40 hover:bg-indigo-50 p-3.5 flex items-center justify-between gap-2 transition cursor-pointer"
             >
               <div class="min-w-0">
-                <div class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</span>
+                  ${u.classPeriod ? `<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">${escapeHtml(u.classPeriod)}</span>` : ''}
+                </div>
                 <div class="text-xs text-indigo-700 font-medium truncate">
                   ${lobby ? `🎮 ${escapeHtml(lobby.name)}` : '🎲 Playing Single Player'}
                 </div>
@@ -8589,6 +9070,22 @@
       const { user, category, lobby } = ctx;
       const body = document.getElementById('admin-user-modal-body');
 
+      const periodsList = getAvailableClassPeriods([user, ...(adminState.viewUsersList || [])]);
+      const currentPeriod = String(user.classPeriod || '').trim();
+      const periodPickerHtml = `
+        <div class="rounded-2xl bg-fuchsia-50/60 border border-fuchsia-200 p-3 flex items-center justify-between gap-2">
+          <label for="admin-user-modal-period-select" class="text-xs font-bold text-fuchsia-900 shrink-0">📚 Class Period</label>
+          <select
+            id="admin-user-modal-period-select"
+            data-period-user-uid="${escapeHtml(user.uid)}"
+            class="px-2.5 py-1.5 rounded-lg border border-fuchsia-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-fuchsia-500"
+          >
+            <option value="" ${!currentPeriod ? 'selected' : ''}>Unassigned</option>
+            ${periodsList.map(p => `<option value="${escapeHtml(p)}" ${currentPeriod === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+          </select>
+        </div>
+      `;
+
       const logoutBtnHtml = `
         <button
           type="button"
@@ -8601,6 +9098,7 @@
 
       if (category === 'free') {
         body.innerHTML = `
+          ${periodPickerHtml}
           <p class="text-xs text-slate-600">Choose an action for <strong>${escapeHtml(user.name || user.email)}</strong>:</p>
           <button
             type="button"
@@ -8630,6 +9128,7 @@
 
       if (category === 'waiting') {
         body.innerHTML = `
+          ${periodPickerHtml}
           <p class="text-xs text-slate-600">Manage <strong>${escapeHtml(user.name || user.email)}</strong> in <strong>${escapeHtml(lobby ? lobby.name : 'lobby')}</strong>:</p>
           <button
             type="button"
@@ -8666,7 +9165,9 @@
 
       // Category 3: Playing a Game
       const hasMultiplayerLobby = Boolean(lobby && lobby.id);
+      const canReplaceInMatch = Boolean(hasMultiplayerLobby && lobby.game && lobby.game.phase !== 'final');
       body.innerHTML = `
+        ${periodPickerHtml}
         <p class="text-xs text-slate-600">
           ${hasMultiplayerLobby
             ? `<strong>${escapeHtml(user.name || user.email)}</strong> is actively playing in <strong>${escapeHtml(lobby.name)}</strong>.`
@@ -8690,6 +9191,15 @@
             👁️ Visit Lobby (Single Player Only)
           </button>
         `}
+        ${canReplaceInMatch ? `
+          <button
+            type="button"
+            data-user-action="replace-playing-user-with-bot"
+            class="btn-admin-user-action btn-arcade w-full py-3.5 px-4 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-display font-bold text-base shadow-sm"
+          >
+            🤖 Remove from Match &amp; Replace with Bot
+          </button>
+        ` : ''}
         ${logoutBtnHtml}
         <button
           type="button"
@@ -9011,6 +9521,653 @@
       }
     }
 
+    /* ============================================================================
+       ADMINISTRATION TOOLS — CLASS PERIODS & CURRENT/PAST VISITOR SORTING
+       ============================================================================ */
+    function formatLastSeen(ts) {
+      if (!ts) return 'Unknown';
+      const diffMs = Date.now() - ts;
+      if (diffMs < 60000) return 'Just now';
+      const mins = Math.floor(diffMs / 60000);
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      if (days < 7) return `${days}d ago`;
+      try {
+        return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      } catch (e) {
+        return `${days}d ago`;
+      }
+    }
+
+    async function saveAdminClassPeriodsList(nextList) {
+      if (!authState.isAdmin || !auth.currentUser) return;
+      const cleaned = [];
+      const seen = new Set();
+      nextList.forEach(p => {
+        const val = String(p || '').trim();
+        if (val && !seen.has(val)) {
+          seen.add(val);
+          cleaned.push(val);
+        }
+      });
+      adminState.classPeriods = cleaned;
+      try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          classPeriods: cleaned
+        });
+      } catch (err) {
+        console.error('Save class periods error:', err);
+        showNotice('Could Not Save Class Periods', err.message || 'Please try again.', '⚠️');
+      }
+    }
+
+    async function adminSetUserClassPeriod(uid, periodValue) {
+      if (!authState.isAdmin || !uid) return;
+      const cleanVal = String(periodValue || '').trim() || null;
+      try {
+        await updateDoc(doc(db, 'users', uid), {
+          classPeriod: cleanVal
+        });
+      } catch (err) {
+        console.error('Assign class period error:', err);
+        showNotice('Could Not Update Class Period', err.message || 'Please try again.', '⚠️');
+      }
+    }
+
+    async function adminBulkAssignClassPeriod(uids, periodValue) {
+      if (!authState.isAdmin || !uids || uids.length === 0) return;
+      const cleanVal = String(periodValue || '').trim() || null;
+      try {
+        await Promise.all(
+          uids.map(uid =>
+            updateDoc(doc(db, 'users', uid), { classPeriod: cleanVal }).catch(() => {})
+          )
+        );
+        adminState.periodsSelectedUids.clear();
+        renderAdminClassPeriodsScreen();
+      } catch (err) {
+        showNotice('Bulk Assign Error', err.message || 'Please try again.', '⚠️');
+      }
+    }
+
+    async function adminAddCustomClassPeriod(rawName) {
+      const name = String(rawName || '').trim();
+      if (!name) return;
+      const current = getAvailableClassPeriods(adminState.allVisitors || []);
+      if (current.some(p => p.toLowerCase() === name.toLowerCase())) {
+        showNotice('Period Already Exists', `"${name}" is already in your class periods list.`, 'ℹ️');
+        return;
+      }
+      await saveAdminClassPeriodsList([...adminState.classPeriods, name]);
+      renderAdminClassPeriodsScreen();
+    }
+
+    async function adminDeleteClassPeriod(periodName) {
+      if (!authState.isAdmin || !periodName) return;
+      const nextList = (adminState.classPeriods || []).filter(p => p !== periodName);
+      await saveAdminClassPeriodsList(nextList);
+
+      // Unassign any visitors currently assigned to the deleted period
+      const affected = (adminState.allVisitors || []).filter(u => String(u.classPeriod || '').trim() === periodName);
+      if (affected.length > 0) {
+        await Promise.all(
+          affected.map(u => updateDoc(doc(db, 'users', u.uid), { classPeriod: null }).catch(() => {}))
+        );
+      }
+
+      if (adminState.periodsFilter === periodName) {
+        adminState.periodsFilter = '__all__';
+      }
+      if (adminState.tournPeriodFilter === periodName) {
+        adminState.tournPeriodFilter = '__all__';
+      }
+      renderAdminClassPeriodsScreen();
+    }
+
+    function openAdminClassPeriodsScreen(returnScreen = 'adminHub') {
+      if (!authState.isAdmin) return;
+      adminState.periodsReturnScreen = returnScreen;
+      adminState.periodsSelectedUids = new Set();
+
+      document.getElementById('admin-periods-back-label').textContent =
+        returnScreen === 'adminTournament' ? 'Back to Tournament' : 'Admin Console';
+
+      showScreen('adminPeriods');
+
+      if (adminState.unsubPeriodsUsers) {
+        adminState.unsubPeriodsUsers();
+        adminState.unsubPeriodsUsers = null;
+      }
+
+      adminState.unsubPeriodsUsers = onSnapshot(
+        collection(db, 'users'),
+        (snap) => {
+          const all = [];
+          snap.forEach(d => all.push({ uid: d.id, ...d.data() }));
+          const myAdminDoc = all.find(u => u.uid === auth.currentUser?.uid);
+          if (myAdminDoc && Array.isArray(myAdminDoc.classPeriods) && myAdminDoc.classPeriods.length > 0) {
+            adminState.classPeriods = myAdminDoc.classPeriods.filter(p => typeof p === 'string' && p.trim());
+          }
+          adminState.allVisitors = all
+            .filter(u => u.role !== 'admin')
+            .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''));
+          renderAdminClassPeriodsScreen();
+        },
+        (err) => console.error('Admin class periods listener error:', err)
+      );
+    }
+
+    function getFilteredVisitorsForPeriodsScreen() {
+      const visitors = adminState.allVisitors || [];
+      const search = (adminState.periodsSearch || '').trim().toLowerCase();
+      const periodFilter = adminState.periodsFilter || '__all__';
+      const statusFilter = adminState.periodsStatusFilter || 'all';
+
+      return visitors.filter(u => {
+        const isActive = isActiveNonAdminUser(u);
+        if (statusFilter === 'active' && !isActive) return false;
+        if (statusFilter === 'past' && isActive) return false;
+
+        const uPeriod = String(u.classPeriod || '').trim();
+        if (periodFilter === '__unassigned__' && uPeriod) return false;
+        if (periodFilter !== '__all__' && periodFilter !== '__unassigned__' && uPeriod !== periodFilter) return false;
+
+        if (search) {
+          const hay = `${u.name || ''} ${u.email || ''} ${uPeriod}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAdminClassPeriodsScreen() {
+      const allVisitors = adminState.allVisitors || [];
+      const periods = getAvailableClassPeriods(allVisitors);
+      const activeTotal = allVisitors.filter(isActiveNonAdminUser).length;
+
+      document.getElementById('admin-periods-total-pill').textContent =
+        `📚 ${allVisitors.length} ${allVisitors.length === 1 ? 'Visitor' : 'Visitors'} (${activeTotal} Active)`;
+
+      // 1. Render Period Management Tags
+      const tagsEl = document.getElementById('admin-periods-tags-list');
+      tagsEl.innerHTML = periods.length === 0
+        ? `<span class="text-xs text-slate-400 italic">No class periods defined yet. Add one above!</span>`
+        : periods.map(p => {
+            const totalInP = allVisitors.filter(u => String(u.classPeriod || '').trim() === p).length;
+            const activeInP = allVisitors.filter(u => String(u.classPeriod || '').trim() === p && isActiveNonAdminUser(u)).length;
+            return `
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white border border-fuchsia-200 text-slate-700 shadow-sm">
+                <span>${escapeHtml(p)}</span>
+                <span class="text-[11px] px-1.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">${totalInP}${activeInP > 0 ? ` • ${activeInP} 🟢` : ''}</span>
+                <button
+                  type="button"
+                  data-delete-period="${escapeHtml(p)}"
+                  title="Remove period"
+                  class="btn-delete-period ml-0.5 w-4 h-4 rounded-full bg-slate-100 hover:bg-rose-500 text-slate-500 hover:text-white inline-flex items-center justify-center text-[10px] font-bold transition cursor-pointer"
+                >✕</button>
+              </span>
+            `;
+          }).join('');
+
+      // 2. Sync Filter & Bulk Target Dropdowns
+      const filterSelect = document.getElementById('periods-filter-select');
+      const unassignedCount = allVisitors.filter(u => !String(u.classPeriod || '').trim()).length;
+      const validFilters = new Set(['__all__', '__unassigned__', ...periods]);
+      if (!validFilters.has(adminState.periodsFilter)) adminState.periodsFilter = '__all__';
+
+      filterSelect.innerHTML = [
+        `<option value="__all__">All Periods (${allVisitors.length})</option>`,
+        `<option value="__unassigned__">Unassigned Only (${unassignedCount})</option>`,
+        ...periods.map(p => {
+          const cnt = allVisitors.filter(u => String(u.classPeriod || '').trim() === p).length;
+          return `<option value="${escapeHtml(p)}">${escapeHtml(p)} (${cnt})</option>`;
+        })
+      ].join('');
+      filterSelect.value = adminState.periodsFilter;
+
+      const bulkSelect = document.getElementById('periods-bulk-target-select');
+      const prevBulkVal = bulkSelect.value;
+      bulkSelect.innerHTML = [
+        `<option value="">Unassigned</option>`,
+        ...periods.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+      ].join('');
+      if (prevBulkVal && periods.includes(prevBulkVal)) {
+        bulkSelect.value = prevBulkVal;
+      } else if (periods.length > 0 && !prevBulkVal) {
+        bulkSelect.value = periods[0];
+      }
+
+      // 3. Filter Visitors & Prune Selection Set to Visible Rows
+      const filtered = getFilteredVisitorsForPeriodsScreen();
+      const visibleUidSet = new Set(filtered.map(u => u.uid));
+      for (const uid of Array.from(adminState.periodsSelectedUids)) {
+        if (!visibleUidSet.has(uid)) adminState.periodsSelectedUids.delete(uid);
+      }
+
+      const selCount = adminState.periodsSelectedUids.size;
+      const selectAllCb = document.getElementById('periods-select-all-cb');
+      selectAllCb.checked = filtered.length > 0 && selCount === filtered.length;
+      selectAllCb.indeterminate = selCount > 0 && selCount < filtered.length;
+      document.getElementById('periods-selected-summary').textContent =
+        `Select All Visible (${selCount} of ${filtered.length} selected)`;
+      document.getElementById('btn-periods-bulk-assign').disabled = selCount === 0;
+
+      // 4. Group Filtered Visitors by Class Period (Unassigned first, then defined periods)
+      const container = document.getElementById('admin-periods-visitors-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center text-sm font-semibold text-slate-400">
+            No visitors match your current filter.
+          </div>
+        `;
+        return;
+      }
+
+      const groups = [];
+      const unassigned = filtered.filter(u => !String(u.classPeriod || '').trim());
+      if (unassigned.length > 0) {
+        groups.push({ key: '', title: 'Unassigned Visitors', accent: 'amber', users: unassigned });
+      }
+      periods.forEach(p => {
+        const list = filtered.filter(u => String(u.classPeriod || '').trim() === p);
+        if (list.length > 0) {
+          groups.push({ key: p, title: p, accent: 'indigo', users: list });
+        }
+      });
+
+      const periodOptionsTemplate = (currentPeriod) => [
+        `<option value="" ${!currentPeriod ? 'selected' : ''}>Unassigned</option>`,
+        ...periods.map(p => `<option value="${escapeHtml(p)}" ${currentPeriod === p ? 'selected' : ''}>${escapeHtml(p)}</option>`)
+      ].join('');
+
+      container.innerHTML = groups.map(grp => {
+        const borderCls = grp.accent === 'amber' ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-slate-50/50';
+        const pillCls = grp.accent === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-indigo-100 text-indigo-800';
+        const activeInGrp = grp.users.filter(isActiveNonAdminUser).length;
+
+        const rowsHtml = grp.users.map(u => {
+          const isActive = isActiveNonAdminUser(u);
+          const isChecked = adminState.periodsSelectedUids.has(u.uid);
+          const uPeriod = String(u.classPeriod || '').trim();
+          const statusBadge = isActive
+            ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">🟢 Active</span>`
+            : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">⚪ Offline • ${escapeHtml(formatLastSeen(u.lastActiveAt))}</span>`;
+
+          return `
+            <div class="rounded-xl bg-white border ${isChecked ? 'border-indigo-400 ring-1 ring-indigo-300' : 'border-slate-200'} px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+              <label class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-period-select-uid="${escapeHtml(u.uid)}"
+                  ${isChecked ? 'checked' : ''}
+                  class="cb-period-visitor w-4 h-4 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                />
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-bold text-slate-800 text-sm truncate">${escapeHtml(u.name || u.email)}</span>
+                    ${statusBadge}
+                  </div>
+                  <div class="text-xs text-slate-500 truncate">${escapeHtml(u.email || '')}</div>
+                </div>
+              </label>
+              <select
+                data-inline-period-uid="${escapeHtml(u.uid)}"
+                class="sel-inline-period px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 shrink-0"
+              >
+                ${periodOptionsTemplate(uPeriod)}
+              </select>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="rounded-2xl border-2 ${borderCls} p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display text-lg font-bold text-slate-800">${escapeHtml(grp.title)}</h3>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${pillCls}">
+                ${grp.users.length} ${grp.users.length === 1 ? 'Student' : 'Students'}${activeInGrp > 0 ? ` (${activeInGrp} Active)` : ''}
+              </span>
+            </div>
+            <div class="space-y-2">${rowsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ---------- Admin Mid-Game Replace Player with Computer ----------
+    function openAdminReplacePlayerModal(lobby, playerUid) {
+      if (!authState.isAdmin || !lobby || !lobby.game || !playerUid) return;
+      const g = lobby.game;
+      if (g.phase === 'final') {
+        showNotice('Match Already Finished', 'This match has already reached Final Standings.', 'ℹ️');
+        return;
+      }
+
+      const targetPlayer = (g.players || []).find(p => p.uid === playerUid && !p.isBot);
+      if (!targetPlayer) {
+        showNotice('Player Not Found', 'This seat is already controlled by a computer player or is no longer in the lobby.', 'ℹ️');
+        return;
+      }
+
+      const remainingHumansCount = (g.players || []).filter(p => !p.isBot && p.uid !== playerUid).length;
+
+      adminState.pendingReplaceTarget = {
+        lobbyId: lobby.id,
+        lobbyName: lobby.name || 'Live Match',
+        isTournament: Boolean(lobby.isTournament),
+        playerUid,
+        playerName: targetPlayer.name || targetPlayer.email || 'Student',
+        bankroll: roundCents(targetPlayer.bankroll || 0)
+      };
+
+      document.getElementById('replace-modal-player-name').textContent =
+        `${adminState.pendingReplaceTarget.playerName} • ${formatMoney(adminState.pendingReplaceTarget.bankroll)}`;
+      document.getElementById('replace-modal-desc').textContent =
+        `Removing this student from "${adminState.pendingReplaceTarget.lobbyName}" will immediately replace them with a computer player starting with their exact bankroll of ${formatMoney(adminState.pendingReplaceTarget.bankroll)}.`;
+
+      document.getElementById('replace-modal-last-human-warn').classList.toggle('hidden', remainingHumansCount > 0);
+      document.getElementById('replace-modal-difficulty').value = 'Medium';
+
+      const tournOpt = document.getElementById('replace-modal-tourn-opt');
+      const tournCb = document.getElementById('replace-modal-tourn-checkbox');
+      if (lobby.isTournament) {
+        tournOpt.classList.remove('hidden');
+        tournCb.checked = true;
+      } else {
+        tournOpt.classList.add('hidden');
+        tournCb.checked = false;
+      }
+
+      const modal = document.getElementById('admin-replace-player-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAdminReplacePlayerModal() {
+      adminState.pendingReplaceTarget = null;
+      const modal = document.getElementById('admin-replace-player-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function simulateRemainingBotOnlyGame(game) {
+      // Used only if all human players have been removed from an active match so the match/tournament finishes cleanly
+      const g = {
+        ...game,
+        players: (game.players || []).map(p => ({ ...p })),
+        remainingSetNumbers: [...(game.remainingSetNumbers || [])],
+        currentCards: [...(game.currentCards || [])]
+      };
+
+      const resolveBotsForCurrentCards = () => {
+        g.players.forEach(p => {
+          p.roundStartBankroll = p.bankroll;
+          if (p.eliminated) return;
+          const chosen = chooseBotCards(p, g.currentCards);
+          chosen.forEach(idx => {
+            const card = g.currentCards[idx];
+            if (!card) return;
+            p.bankroll = roundCents(p.bankroll - card.cost);
+            for (let d = 0; d < card.numDice; d++) {
+              if (randInt(1, 20) >= card.minRoll) {
+                p.bankroll = roundCents(p.bankroll + card.payout);
+              }
+            }
+          });
+        });
+      };
+
+      if (g.phase === 'selection') {
+        resolveBotsForCurrentCards();
+      }
+
+      if (g.phase === 'selection' || g.phase === 'results') {
+        let r = g.round || 1;
+        while (r < MAX_ROUNDS && g.remainingSetNumbers.length >= 3) {
+          r += 1;
+          const drawnNums = g.remainingSetNumbers.splice(0, 3);
+          g.currentCards = drawnNums.map(num => {
+            const row = DICE_SETS.find(x => x[0] === num);
+            return { setNumber: row[0], numDice: row[1], minRoll: row[2], cost: roundCents(row[3]), payout: roundCents(row[4]) };
+          });
+          const minCost = Math.min(...g.currentCards.map(c => c.cost));
+          g.players.forEach(p => {
+            if (!p.eliminated && p.bankroll < minCost) {
+              p.eliminated = true;
+              p.eliminatedRound = r;
+            }
+          });
+          const active = g.players.filter(p => !p.eliminated);
+          g.round = r;
+          if (active.length <= 1) break;
+          resolveBotsForCurrentCards();
+        }
+      }
+
+      // Resolve final standings (auto-breaking any ties randomly since only bots remain)
+      const endPayload = buildTieBreakerOrFinalPayload(
+        g.players,
+        'All human players left the match — completed by computer players.'
+      );
+      let finalStandings = endPayload.finalStandings;
+      if (!finalStandings && endPayload.tieBreaker) {
+        finalStandings = [...(endPayload.tieBreaker.resolvedStandings || [])];
+        (endPayload.tieBreaker.tieQueue || []).forEach(grp => {
+          const pool = [...grp.players];
+          let place = grp.startPlace;
+          while (pool.length > 0) {
+            const pickIdx = randInt(0, pool.length - 1);
+            const picked = pool.splice(pickIdx, 1)[0];
+            finalStandings.push({ place, player: picked, wonBySpinner: pool.length > 0 });
+            place += 1;
+          }
+        });
+        finalStandings.sort((a, b) => a.place - b.place);
+      }
+
+      return {
+        ...g,
+        phase: 'final',
+        selections: {},
+        timerStartedAt: null,
+        roundResult: null,
+        summaryAcks: {},
+        summaryTimerStartedAt: null,
+        tieBreaker: null,
+        finalStandings: finalStandings || [],
+        gameOverReason: 'All human players left the match — completed by computer players.'
+      };
+    }
+
+    async function adminReplaceMidGamePlayerWithBot(lobbyId, targetUid, botDifficulty = 'Medium', removeFromTournament = false) {
+      if (!authState.isAdmin || !lobbyId || !targetUid) return;
+
+      const lobbyRef = doc(db, 'lobbies', lobbyId);
+      let replacementInfo = null;
+      let becameFinalTournament = false;
+      let wasTournamentLobby = false;
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(lobbyRef);
+          if (!snap.exists()) throw new Error('This lobby no longer exists.');
+          const data = snap.data();
+          if (data.status !== 'playing' || !data.game) {
+            throw new Error('This match is no longer active.');
+          }
+          const g = data.game;
+          if (g.phase === 'final') {
+            throw new Error('This match has already finished.');
+          }
+
+          const gamePlayers = (g.players || []).map(p => ({ ...p }));
+          const targetIdx = gamePlayers.findIndex(p => p.uid === targetUid && !p.isBot);
+          if (targetIdx === -1) {
+            throw new Error('That player is no longer in this match.');
+          }
+
+          const oldPlayer = gamePlayers[targetIdx];
+          const existingNames = gamePlayers.map(p => p.name).filter(Boolean);
+          const botName = pickMathematicianNames(1, existingNames)[0] || `Mathematician ${targetIdx + 1}`;
+          const now = Date.now();
+          const botUid = `bot_sub_${now}_${targetIdx}`;
+
+          // Bot inherits the exact bankroll & match state of the removed user
+          const botGamePlayer = {
+            ...oldPlayer,
+            uid: botUid,
+            name: botName,
+            email: null,
+            isHuman: false,
+            isBot: true,
+            difficulty: botDifficulty || 'Medium',
+            icon: BOT_ICONS[targetIdx % BOT_ICONS.length],
+            bankroll: roundCents(oldPlayer.bankroll),
+            roundStartBankroll: roundCents(oldPlayer.roundStartBankroll)
+          };
+          gamePlayers[targetIdx] = botGamePlayer;
+
+          const updatedLobbyPlayers = (data.players || []).map(p =>
+            p.uid === targetUid
+              ? { uid: botUid, name: botName, email: null, isBot: true, difficulty: botDifficulty || 'Medium' }
+              : p
+          );
+
+          // Clean up selections & summaryAcks for the removed user
+          const selections = { ...(g.selections || {}) };
+          delete selections[targetUid];
+
+          const summaryAcks = { ...(g.summaryAcks || {}) };
+          delete summaryAcks[targetUid];
+
+          // Migrate roundResult keys if we are currently on the results/summary screen
+          let roundResult = g.roundResult ? { ...g.roundResult } : null;
+          if (roundResult) {
+            const startBankrolls = { ...(roundResult.startBankrolls || {}) };
+            if (Object.prototype.hasOwnProperty.call(startBankrolls, targetUid)) {
+              startBankrolls[botUid] = startBankrolls[targetUid];
+              delete startBankrolls[targetUid];
+            }
+            const endBankrolls = { ...(roundResult.endBankrolls || {}) };
+            if (Object.prototype.hasOwnProperty.call(endBankrolls, targetUid)) {
+              endBankrolls[botUid] = endBankrolls[targetUid];
+              delete endBankrolls[targetUid];
+            }
+            const plan = (roundResult.plan || []).map(item =>
+              item.uid === targetUid ? { ...item, uid: botUid } : item
+            );
+            roundResult = { ...roundResult, startBankrolls, endBankrolls, plan };
+          }
+
+          // Migrate tieBreaker entries if currently in a tie-breaker spinner
+          let tieBreaker = g.tieBreaker ? { ...g.tieBreaker } : null;
+          if (tieBreaker) {
+            tieBreaker.tieQueue = (tieBreaker.tieQueue || []).map(grp => ({
+              ...grp,
+              players: (grp.players || []).map(p => (p.uid === targetUid ? botGamePlayer : p))
+            }));
+            tieBreaker.resolvedStandings = (tieBreaker.resolvedStandings || []).map(entry =>
+              entry.player?.uid === targetUid ? { ...entry, player: botGamePlayer } : entry
+            );
+          }
+
+          const remainingHumans = gamePlayers.filter(p => !p.isBot);
+          let nextHostUid = g.hostUid;
+          let nextModeratorUid = data.moderatorUid;
+
+          if (remainingHumans.length > 0) {
+            if (nextHostUid === targetUid) nextHostUid = remainingHumans[0].uid;
+            if (nextModeratorUid === targetUid) nextModeratorUid = remainingHumans[0].uid;
+          }
+
+          let nextGame = {
+            ...g,
+            hostUid: nextHostUid,
+            players: gamePlayers,
+            selections,
+            summaryAcks,
+            roundResult,
+            tieBreaker
+          };
+
+          if (remainingHumans.length === 0) {
+            nextGame = simulateRemainingBotOnlyGame(nextGame);
+            if (data.isTournament) becameFinalTournament = true;
+          }
+
+          wasTournamentLobby = Boolean(data.isTournament);
+          tx.update(lobbyRef, {
+            players: updatedLobbyPlayers,
+            moderatorUid: nextModeratorUid,
+            game: nextGame,
+            updatedAt: now
+          });
+
+          replacementInfo = {
+            oldName: oldPlayer.name || oldPlayer.email || 'Student',
+            botName,
+            botUid,
+            botDifficulty: botDifficulty || 'Medium',
+            bankroll: botGamePlayer.bankroll,
+            finishedBotOnly: remainingHumans.length === 0
+          };
+        });
+
+        // Clear the removed student's active lobby reference so they return to the Main Menu
+        await updateDoc(doc(db, 'users', targetUid), {
+          status: 'online',
+          currentLobbyId: null,
+          lastTournamentLobbyId: null
+        }).catch(() => {});
+
+        // Optionally remove from future tournament rounds as well
+        if (wasTournamentLobby && removeFromTournament) {
+          const tournRef = doc(db, 'tournaments', 'current');
+          await runTransaction(db, async (tx) => {
+            const tSnap = await tx.get(tournRef);
+            if (!tSnap.exists()) return;
+            const tData = tSnap.data();
+            const participants = { ...(tData.participants || {}) };
+            delete participants[targetUid];
+            const updatePayload = {
+              participants,
+              updatedAt: Date.now()
+            };
+            if (Array.isArray(tData.finalistUids)) {
+              updatePayload.finalistUids = tData.finalistUids.filter(uid => uid !== targetUid);
+            }
+            tx.update(tournRef, updatePayload);
+          }).catch(() => {});
+        }
+
+        if (becameFinalTournament) {
+          await recordTournamentLobbyResult(lobbyId);
+        }
+
+        // If admin is currently spectating this lobby and viewing the removed student, switch POV to the replacement bot
+        if (replacementInfo && adminState.spectateLobbyId === lobbyId && adminState.spectatePovUid === targetUid) {
+          adminState.spectatePovUid = replacementInfo.botUid;
+        }
+
+        if (replacementInfo) {
+          const extraText = replacementInfo.finishedBotOnly
+            ? ' Since no human players remained, the remaining rounds were automatically completed by the computer players.'
+            : (wasTournamentLobby && removeFromTournament ? ' They were also removed from future tournament rounds.' : '');
+          showNotice(
+            'Player Replaced with Computer',
+            `${replacementInfo.oldName} was removed and replaced by ${replacementInfo.botName} (${replacementInfo.botDifficulty}) with ${formatMoney(replacementInfo.bankroll)}.${extraText}`,
+            '🤖'
+          );
+        }
+      } catch (err) {
+        console.error('Mid-game replace player error:', err);
+        showNotice('Could Not Replace Player', err.message || 'Please try again.', '⚠️');
+      }
+    }
+
     // ---------- Return to Menu Confirm Modal ----------
     function openMenuConfirmModal() {
       const modal = document.getElementById('menu-confirm-modal');
@@ -9230,6 +10387,27 @@
         renderAdminSpectateView(adminState.spectateLobby);
       });
 
+      document.getElementById('btn-spectate-replace-player').addEventListener('click', () => {
+        if (!authState.isAdmin || !adminState.spectateLobby || !adminState.spectatePovUid) return;
+        openAdminReplacePlayerModal(adminState.spectateLobby, adminState.spectatePovUid);
+      });
+
+      document.getElementById('btn-replace-modal-x').addEventListener('click', closeAdminReplacePlayerModal);
+      document.getElementById('btn-replace-modal-cancel').addEventListener('click', closeAdminReplacePlayerModal);
+      document.getElementById('admin-replace-player-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'admin-replace-player-modal') closeAdminReplacePlayerModal();
+      });
+      document.getElementById('btn-replace-modal-confirm').addEventListener('click', async () => {
+        const target = adminState.pendingReplaceTarget;
+        if (!target) return;
+        const diff = document.getElementById('replace-modal-difficulty').value || 'Medium';
+        const removeFromTourn = Boolean(
+          target.isTournament && document.getElementById('replace-modal-tourn-checkbox').checked
+        );
+        closeAdminReplacePlayerModal();
+        await adminReplaceMidGamePlayerWithBot(target.lobbyId, target.playerUid, diff, removeFromTourn);
+      });
+
       document.getElementById('spectate-stage-body').addEventListener('click', (e) => {
         if (e.target.closest('#btn-spectate-goto-final-lb')) {
           openStudentTournamentWaitScreen();
@@ -9305,6 +10483,13 @@
           if (targetId) {
             openAdminSpectateScreen(targetId, 'adminUsers');
           }
+        } else if (action === 'replace-playing-user-with-bot') {
+          const targetLobby = lobby;
+          const targetUser = user;
+          closeAdminUserActionModal();
+          if (targetLobby && targetUser) {
+            openAdminReplacePlayerModal(targetLobby, targetUser.uid);
+          }
         } else if (action === 'logout-user') {
           renderAdminUserLogoutConfirm();
         } else if (action === 'back-to-menu') {
@@ -9314,9 +10499,106 @@
         }
       });
 
+      // Admin User Action Modal: Inline Class Period change
+      document.getElementById('admin-user-action-modal').addEventListener('change', (e) => {
+        const sel = e.target.closest('#admin-user-modal-period-select');
+        if (!sel) return;
+        const uid = sel.dataset.periodUserUid;
+        if (uid) {
+          adminSetUserClassPeriod(uid, sel.value);
+          if (adminState.selectedUserForAction?.user?.uid === uid) {
+            adminState.selectedUserForAction.user.classPeriod = sel.value || null;
+          }
+        }
+      });
+
+      // Class Periods & Visitors Screen Listeners
+      document.getElementById('btn-admin-class-periods').addEventListener('click', () => {
+        openAdminClassPeriodsScreen('adminHub');
+      });
+      document.getElementById('btn-admin-periods-back').addEventListener('click', () => {
+        navigateToAdminReturnScreen(adminState.periodsReturnScreen || 'adminHub');
+      });
+      document.getElementById('admin-add-period-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('admin-new-period-input');
+        const val = input.value.trim();
+        if (!val) return;
+        input.value = '';
+        await adminAddCustomClassPeriod(val);
+      });
+      document.getElementById('admin-periods-tags-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-delete-period');
+        if (!btn) return;
+        adminDeleteClassPeriod(btn.dataset.deletePeriod);
+      });
+      document.getElementById('periods-search-input').addEventListener('input', (e) => {
+        adminState.periodsSearch = e.target.value;
+        renderAdminClassPeriodsScreen();
+      });
+      document.getElementById('periods-filter-select').addEventListener('change', (e) => {
+        adminState.periodsFilter = e.target.value;
+        renderAdminClassPeriodsScreen();
+      });
+      document.getElementById('periods-status-select').addEventListener('change', (e) => {
+        adminState.periodsStatusFilter = e.target.value;
+        renderAdminClassPeriodsScreen();
+      });
+      document.getElementById('periods-select-all-cb').addEventListener('change', (e) => {
+        const visible = getFilteredVisitorsForPeriodsScreen();
+        if (e.target.checked) {
+          visible.forEach(u => adminState.periodsSelectedUids.add(u.uid));
+        } else {
+          adminState.periodsSelectedUids.clear();
+        }
+        renderAdminClassPeriodsScreen();
+      });
+      document.getElementById('btn-periods-bulk-assign').addEventListener('click', () => {
+        const uids = Array.from(adminState.periodsSelectedUids);
+        const targetPeriod = document.getElementById('periods-bulk-target-select').value;
+        adminBulkAssignClassPeriod(uids, targetPeriod);
+      });
+      document.getElementById('admin-periods-visitors-container').addEventListener('change', (e) => {
+        const cb = e.target.closest('.cb-period-visitor');
+        if (cb) {
+          const uid = cb.dataset.periodSelectUid;
+          if (cb.checked) adminState.periodsSelectedUids.add(uid);
+          else adminState.periodsSelectedUids.delete(uid);
+          renderAdminClassPeriodsScreen();
+          return;
+        }
+        const sel = e.target.closest('.sel-inline-period');
+        if (sel) {
+          adminSetUserClassPeriod(sel.dataset.inlinePeriodUid, sel.value);
+        }
+      });
+
       // Stage 4A, 4B & 4C Tournament Hub Listeners
       document.getElementById('btn-admin-tournament').addEventListener('click', () => {
         openAdminTournamentScreen();
+      });
+      document.getElementById('btn-tourn-manage-periods').addEventListener('click', () => {
+        openAdminClassPeriodsScreen('adminTournament');
+      });
+      document.getElementById('tourn-period-filter').addEventListener('change', (e) => {
+        adminState.tournPeriodFilter = e.target.value;
+        renderAdminTournamentHub();
+      });
+      document.getElementById('tourn-roster-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-tourn-exclude-user');
+        if (!btn) return;
+        adminState.tournExcludedUids.add(btn.dataset.tournExcludeUid);
+        renderAdminTournamentHub();
+      });
+      document.getElementById('tourn-excluded-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-tourn-restore-user');
+        if (!btn) return;
+        adminState.tournExcludedUids.delete(btn.dataset.tournRestoreUid);
+        renderAdminTournamentHub();
+      });
+      document.getElementById('btn-tourn-restore-excluded').addEventListener('click', () => {
+        adminState.tournExcludedUids.clear();
+        renderAdminTournamentHub();
       });
       document.getElementById('btn-admin-tourn-back').addEventListener('click', () => {
         openAdminHubScreen();

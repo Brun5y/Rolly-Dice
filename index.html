@@ -2673,11 +2673,22 @@
             This student will be removed from the match immediately and replaced by a computer player starting with their exact bankroll.
           </p>
           <div id="replace-modal-last-human-warn" class="hidden mt-2 rounded-xl bg-amber-100 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">
-            ⚠️ This is the last human player in this lobby. Replacing them will automatically complete the remaining rounds with bots.
+            ⚠️ This is the last human player in this lobby. Removing them will end the game and close the lobby.
           </div>
         </div>
 
-        <div>
+        <div id="replace-modal-mod-group" class="hidden rounded-2xl bg-indigo-50 border border-indigo-200 p-3.5 space-y-1.5">
+          <label for="replace-modal-new-mod" class="block text-xs font-bold uppercase tracking-wider text-indigo-700">
+            👑 Replacement Moderator (Human Player)
+          </label>
+          <select
+            id="replace-modal-new-mod"
+            class="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          ></select>
+          <p class="text-[11px] text-indigo-700">Because you are removing the moderator, a human player must take over as moderator.</p>
+        </div>
+
+        <div id="replace-modal-difficulty-group">
           <label for="replace-modal-difficulty" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
             Replacement Computer Difficulty
           </label>
@@ -3035,6 +3046,7 @@
       unsubViewUsersLobbies: null,
       selectedUserForAction: null,
       pendingReplaceTarget: null,
+      suppressNextClosedNoticeLobbyId: null,
       // Class Periods & Visitor Sorting
       classPeriods: [...DEFAULT_CLASS_PERIODS],
       allVisitors: [],
@@ -3068,6 +3080,8 @@
       timerIntervalId: null,
       summaryTimerIntervalId: null,
       resolvingRound: null,
+      resolveFallbackTimerId: null,
+      advanceFallbackTimerId: null,
       lastAnimatedRound: null,
       finishedAnimRound: null,
       advancingRound: null,
@@ -3427,6 +3441,11 @@
       }
 
       renderScoreboard();
+      if (state.players[0] && state.players[0].eliminated) {
+        // No active human selections left — bots immediately select & roll
+        beginRoundResolution();
+        return;
+      }
       renderSelectionScreen();
       showScreen('selection');
     }
@@ -4540,6 +4559,7 @@
       stopAdminSpectateTimer();
       stopMpRoundTimer();
       stopMpSummaryTimer();
+      clearMpFallbackTimers();
 
       if (auth.currentUser) {
         try {
@@ -5031,6 +5051,7 @@
       }
       stopMpRoundTimer();
       stopMpSummaryTimer();
+      clearMpFallbackTimers();
       mpState.currentLobbyId = null;
       mpState.currentLobby = null;
       mpState.inMatch = false;
@@ -5163,10 +5184,13 @@
           if (!snap.exists()) return;
           const data = snap.data();
           const remaining = (data.players || []).filter(p => p.uid !== auth.currentUser.uid);
-          if (remaining.length === 0) {
+          const remainingHumans = remaining.filter(p => !p.isBot);
+          if (remainingHumans.length === 0) {
             tx.delete(ref);
           } else {
-            tx.update(ref, { players: remaining, updatedAt: Date.now() });
+            const modIsHuman = remainingHumans.some(p => p.uid === data.moderatorUid);
+            const nextMod = modIsHuman ? data.moderatorUid : remainingHumans[0].uid;
+            tx.update(ref, { players: remaining, moderatorUid: nextMod, updatedAt: Date.now() });
           }
         });
       } catch (err) {
@@ -5226,10 +5250,11 @@
           if (!snap.exists()) return;
           const data = snap.data();
           const remaining = (data.players || []).filter(p => p.uid !== auth.currentUser.uid);
-          if (remaining.length === 0) {
+          const remainingHumans = remaining.filter(p => !p.isBot);
+          if (remainingHumans.length === 0) {
             tx.delete(ref);
           } else {
-            const validMod = remaining.some(p => p.uid === newModUid) ? newModUid : remaining[0].uid;
+            const validMod = remainingHumans.some(p => p.uid === newModUid) ? newModUid : remainingHumans[0].uid;
             tx.update(ref, {
               players: remaining,
               moderatorUid: validMod,
@@ -5424,9 +5449,101 @@
 
     function isLocalUserGameHost(game) {
       if (!game || !auth.currentUser) return false;
-      if (game.hostUid === auth.currentUser.uid) return true;
-      const firstHuman = (game.players || []).find(p => !p.isBot);
-      return Boolean(firstHuman && firstHuman.uid === auth.currentUser.uid);
+      const humans = (game.players || []).filter(p => !p.isBot);
+      if (humans.length === 0) return false;
+      const hostIsHuman = humans.some(p => p.uid === game.hostUid);
+      if (hostIsHuman) return game.hostUid === auth.currentUser.uid;
+      return humans[0].uid === auth.currentUser.uid;
+    }
+
+    function clearMpFallbackTimers() {
+      if (mpState.resolveFallbackTimerId) {
+        clearTimeout(mpState.resolveFallbackTimerId);
+        mpState.resolveFallbackTimerId = null;
+      }
+      if (mpState.advanceFallbackTimerId) {
+        clearTimeout(mpState.advanceFallbackTimerId);
+        mpState.advanceFallbackTimerId = null;
+      }
+    }
+
+    function computeMultiplayerRoundResolution(g, selectionsOverride = null) {
+      const cards = g.currentCards || [];
+      const baseSelections = selectionsOverride ? { ...selectionsOverride } : { ...(g.selections || {}) };
+      const resolvedSelections = { ...baseSelections };
+      const startBankrolls = {};
+      const endBankrolls = {};
+      const plan = [];
+      const now = Date.now();
+
+      const updatedPlayers = (g.players || []).map(p => {
+        const copy = { ...p, roundStartBankroll: p.bankroll };
+        startBankrolls[copy.uid] = copy.bankroll;
+
+        if (copy.eliminated) {
+          endBankrolls[copy.uid] = copy.bankroll;
+          plan.push({ uid: copy.uid, purchases: [] });
+          return copy;
+        }
+
+        let chosenIndices = [];
+        if (copy.isBot) {
+          // Bot immediately selects its option based on its difficulty algorithm
+          chosenIndices = chooseBotCards(copy, cards);
+          resolvedSelections[copy.uid] = {
+            highlightedIndices: chosenIndices,
+            confirmedIndices: chosenIndices,
+            confirmed: true,
+            confirmedAt: now
+          };
+        } else {
+          const sel = baseSelections[copy.uid];
+          if (sel?.confirmed && sel.confirmedIndices?.length) {
+            chosenIndices = sel.confirmedIndices;
+          } else if (sel?.highlightedIndices?.length) {
+            // Validate highlighted cards still fit within budget
+            let rem = copy.bankroll;
+            for (const idx of sel.highlightedIndices) {
+              if (cards[idx] && cards[idx].cost <= rem) {
+                chosenIndices.push(idx);
+                rem = roundCents(rem - cards[idx].cost);
+              }
+            }
+          }
+          if (chosenIndices.length === 0) {
+            // Fallback to Beginner bot algorithm on timeout
+            chosenIndices = chooseBotCards({ ...copy, difficulty: 'Beginner' }, cards);
+          }
+        }
+
+        const purchases = chosenIndices.map(cardIdx => {
+          const card = cards[cardIdx];
+          const rolls = [];
+          copy.bankroll = roundCents(copy.bankroll - card.cost);
+          for (let d = 0; d < card.numDice; d++) {
+            const value = randInt(1, 20);
+            const win = value >= card.minRoll;
+            if (win) copy.bankroll = roundCents(copy.bankroll + card.payout);
+            rolls.push({ value, win });
+          }
+          return { card, rolls };
+        });
+
+        endBankrolls[copy.uid] = copy.bankroll;
+        plan.push({ uid: copy.uid, purchases });
+        return copy;
+      });
+
+      return {
+        updatedPlayers,
+        resolvedSelections,
+        roundResult: {
+          round: g.round,
+          startBankrolls,
+          endBankrolls,
+          plan
+        }
+      };
     }
 
     function getMpTimerRemainingSeconds(game) {
@@ -5585,20 +5702,38 @@
           if (!g || g.phase !== 'selection') return;
           if (g.selections?.[uid]?.confirmed) return;
 
+          const now = Date.now();
           const selections = { ...(g.selections || {}) };
           selections[uid] = {
             highlightedIndices: chosen,
             confirmedIndices: chosen,
             confirmed: true,
-            confirmedAt: Date.now()
+            confirmedAt: now
           };
 
-          const timerStartedAt = g.timerStartedAt || Date.now();
-          tx.update(lobbyRef, {
-            'game.selections': selections,
-            'game.timerStartedAt': timerStartedAt,
-            updatedAt: Date.now()
-          });
+          const activeHumans = (g.players || []).filter(p => !p.isBot && !p.eliminated);
+          const allHumansConfirmed = activeHumans.every(p => Boolean(selections[p.uid]?.confirmed));
+
+          if (allHumansConfirmed) {
+            // All human users have selected — bots immediately select their options & resolve the round
+            const resolved = computeMultiplayerRoundResolution(g, selections);
+            tx.update(lobbyRef, {
+              'game.phase': 'results',
+              'game.players': resolved.updatedPlayers,
+              'game.selections': resolved.resolvedSelections,
+              'game.roundResult': resolved.roundResult,
+              'game.summaryAcks': {},
+              'game.summaryTimerStartedAt': null,
+              updatedAt: now
+            });
+          } else {
+            const timerStartedAt = g.timerStartedAt || now;
+            tx.update(lobbyRef, {
+              'game.selections': selections,
+              'game.timerStartedAt': timerStartedAt,
+              updatedAt: now
+            });
+          }
         });
       } catch (err) {
         showNotice('Selection Error', err.message || 'Could not confirm cards.', '⚠️');
@@ -5650,11 +5785,15 @@
       stopMpRoundTimer();
 
       if (game.phase === 'results' && game.roundResult) {
+        const isNewResultsRound = mpState.lastAnimatedRound !== game.round;
+        if (isNewResultsRound) {
+          stopMpSummaryTimer();
+        }
         if (game.summaryTimerStartedAt) {
           ensureMpSummaryAutoAdvanceTimer(lobby);
         }
 
-        if (mpState.lastAnimatedRound !== game.round) {
+        if (isNewResultsRound) {
           mpState.lastAnimatedRound = game.round;
           playMultiplayerRoundAnimations(lobby);
         } else if (mpState.finishedAnimRound === game.round) {
@@ -5686,9 +5825,32 @@
       const activeHumans = (game.players || []).filter(p => !p.isBot && !p.eliminated);
       const allConfirmed = activeHumans.every(p => game.selections?.[p.uid]?.confirmed);
 
-      if (isLocalUserGameHost(game) && allConfirmed && mpState.resolvingRound !== game.round) {
-        mpState.resolvingRound = game.round;
-        hostResolveMultiplayerRound(lobby.id, game.round);
+      if (allConfirmed && mpState.resolvingRound !== game.round) {
+        if (isLocalUserGameHost(game)) {
+          mpState.resolvingRound = game.round;
+          hostResolveMultiplayerRound(lobby.id, game.round);
+          return;
+        }
+        // Non-host fast fallback in case the host device is slow or offline
+        if (!mpState.resolveFallbackTimerId) {
+          const targetRound = game.round;
+          const targetLobbyId = lobby.id;
+          mpState.resolveFallbackTimerId = setTimeout(() => {
+            mpState.resolveFallbackTimerId = null;
+            const latest = mpState.currentLobby;
+            if (
+              latest &&
+              latest.id === targetLobbyId &&
+              latest.game &&
+              latest.game.phase === 'selection' &&
+              latest.game.round === targetRound &&
+              mpState.resolvingRound !== targetRound
+            ) {
+              mpState.resolvingRound = targetRound;
+              hostResolveMultiplayerRound(targetLobbyId, targetRound);
+            }
+          }, 500);
+        }
         return;
       }
 
@@ -5705,8 +5867,12 @@
             return;
           }
           renderMpMatchBanner(latest);
-          const rem = getMpTimerRemainingSeconds(latest.game);
-          if (rem !== null && rem <= 0 && isLocalUserGameHost(latest.game) && mpState.resolvingRound !== latest.game.round) {
+          const elapsedSec = (Date.now() - latest.game.timerStartedAt) / 1000;
+          const remainingSecExact = MP_TIMER_SECONDS - elapsedSec;
+          const shouldResolve = isLocalUserGameHost(latest.game)
+            ? remainingSecExact <= 0
+            : remainingSecExact <= -2;
+          if (shouldResolve && mpState.resolvingRound !== latest.game.round) {
             mpState.resolvingRound = latest.game.round;
             hostResolveMultiplayerRound(latest.id, latest.game.round);
           }
@@ -5724,72 +5890,12 @@
           const g = data.game;
           if (!g || g.phase !== 'selection' || g.round !== targetRound) return;
 
-          const cards = g.currentCards || [];
-          const selections = g.selections || {};
-          const startBankrolls = {};
-          const endBankrolls = {};
-          const plan = [];
-
-          const updatedPlayers = (g.players || []).map(p => {
-            const copy = { ...p, roundStartBankroll: p.bankroll };
-            startBankrolls[copy.uid] = copy.bankroll;
-
-            if (copy.eliminated) {
-              endBankrolls[copy.uid] = copy.bankroll;
-              plan.push({ uid: copy.uid, purchases: [] });
-              return copy;
-            }
-
-            let chosenIndices = [];
-            if (copy.isBot) {
-              chosenIndices = chooseBotCards(copy, cards);
-            } else {
-              const sel = selections[copy.uid];
-              if (sel?.confirmed && sel.confirmedIndices?.length) {
-                chosenIndices = sel.confirmedIndices;
-              } else if (sel?.highlightedIndices?.length) {
-                // Validate highlighted cards still fit within budget
-                let rem = copy.bankroll;
-                for (const idx of sel.highlightedIndices) {
-                  if (cards[idx] && cards[idx].cost <= rem) {
-                    chosenIndices.push(idx);
-                    rem = roundCents(rem - cards[idx].cost);
-                  }
-                }
-              }
-              if (chosenIndices.length === 0) {
-                // Fallback to Beginner bot algorithm
-                chosenIndices = chooseBotCards({ ...copy, difficulty: 'Beginner' }, cards);
-              }
-            }
-
-            const purchases = chosenIndices.map(cardIdx => {
-              const card = cards[cardIdx];
-              const rolls = [];
-              copy.bankroll = roundCents(copy.bankroll - card.cost);
-              for (let d = 0; d < card.numDice; d++) {
-                const value = randInt(1, 20);
-                const win = value >= card.minRoll;
-                if (win) copy.bankroll = roundCents(copy.bankroll + card.payout);
-                rolls.push({ value, win });
-              }
-              return { card, rolls };
-            });
-
-            endBankrolls[copy.uid] = copy.bankroll;
-            plan.push({ uid: copy.uid, purchases });
-            return copy;
-          });
-
+          const resolved = computeMultiplayerRoundResolution(g);
           tx.update(lobbyRef, {
             'game.phase': 'results',
-            'game.players': updatedPlayers,
-            'game.roundResult': {
-              round: targetRound,
-              startBankrolls,
-              endBankrolls,
-              plan
-            },
+            'game.players': resolved.updatedPlayers,
+            'game.selections': resolved.resolvedSelections,
+            'game.roundResult': resolved.roundResult,
             'game.summaryAcks': {},
             'game.summaryTimerStartedAt': null,
             updatedAt: Date.now()
@@ -6012,14 +6118,35 @@
 
     function checkHostAutoAdvanceSummary(lobby) {
       const game = lobby.game;
-      if (!game || game.phase !== 'results' || !isLocalUserGameHost(game)) return;
+      if (!game || game.phase !== 'results') return;
       const humans = (game.players || []).filter(p => !p.isBot);
       const acks = game.summaryAcks || {};
       const allReady = humans.every(p => acks[p.uid]);
-      if (allReady && mpState.advancingRound !== game.round) {
+      if (!allReady || mpState.advancingRound === game.round) return;
+
+      if (isLocalUserGameHost(game)) {
         mpState.advancingRound = game.round;
         stopMpSummaryTimer();
         hostAdvanceToNextRound(lobby.id, game.round);
+      } else if (!mpState.advanceFallbackTimerId) {
+        const targetRound = game.round;
+        const targetLobbyId = lobby.id;
+        mpState.advanceFallbackTimerId = setTimeout(() => {
+          mpState.advanceFallbackTimerId = null;
+          const latest = mpState.currentLobby;
+          if (
+            latest &&
+            latest.id === targetLobbyId &&
+            latest.game &&
+            latest.game.phase === 'results' &&
+            latest.game.round === targetRound &&
+            mpState.advancingRound !== targetRound
+          ) {
+            mpState.advancingRound = targetRound;
+            stopMpSummaryTimer();
+            hostAdvanceToNextRound(targetLobbyId, targetRound);
+          }
+        }, 1000);
       }
     }
 
@@ -6070,6 +6197,9 @@
     async function hostAdvanceToNextRound(lobbyId, fromRound) {
       const lobbyRef = doc(db, 'lobbies', lobbyId);
       let becameFinalTournament = false;
+      let closedEmptyLobby = false;
+      let closedWasTournament = false;
+      let closedWasChampionship = false;
       try {
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(lobbyRef);
@@ -6136,6 +6266,42 @@
             return;
           }
 
+          const humansInLobby = updatedPlayers.filter(p => !p.isBot);
+          if (humansInLobby.length === 0) {
+            closedEmptyLobby = true;
+            closedWasTournament = Boolean(data.isTournament);
+            closedWasChampionship = Boolean(data.isChampionship);
+            tx.delete(lobbyRef);
+            return;
+          }
+
+          const activeHumansNext = humansInLobby.filter(p => !p.eliminated);
+          if (activeHumansNext.length === 0) {
+            // All humans are eliminated while 2+ bots remain — bots immediately select & roll
+            const tempGame = {
+              ...g,
+              round: nextRound,
+              currentCards: nextCards,
+              players: updatedPlayers,
+              selections: {}
+            };
+            const resolved = computeMultiplayerRoundResolution(tempGame, {});
+            tx.update(lobbyRef, {
+              'game.round': nextRound,
+              'game.phase': 'results',
+              'game.remainingSetNumbers': remaining,
+              'game.currentCards': nextCards,
+              'game.players': resolved.updatedPlayers,
+              'game.selections': resolved.resolvedSelections,
+              'game.timerStartedAt': null,
+              'game.roundResult': resolved.roundResult,
+              'game.summaryAcks': {},
+              'game.summaryTimerStartedAt': null,
+              updatedAt: Date.now()
+            });
+            return;
+          }
+
           tx.update(lobbyRef, {
             'game.round': nextRound,
             'game.phase': 'selection',
@@ -6151,7 +6317,9 @@
           });
         });
 
-        if (becameFinalTournament) {
+        if (closedEmptyLobby && closedWasTournament) {
+          await cleanupClosedLobbyFromTournament(lobbyId, closedWasChampionship);
+        } else if (becameFinalTournament) {
           recordTournamentLobbyResult(lobbyId);
         }
       } catch (err) {
@@ -6374,10 +6542,12 @@
           const data = snap.data();
           if (data.status !== 'waiting') return;
           const remaining = (data.players || []).filter(p => p.uid !== uid);
-          if (remaining.length === 0) {
+          const remainingHumans = remaining.filter(p => !p.isBot);
+          if (remainingHumans.length === 0) {
             tx.delete(oldRef);
           } else {
-            const newMod = data.moderatorUid === uid ? remaining[0].uid : data.moderatorUid;
+            const modIsHuman = remainingHumans.some(p => p.uid === data.moderatorUid);
+            const newMod = modIsHuman ? data.moderatorUid : remainingHumans[0].uid;
             tx.update(oldRef, { players: remaining, moderatorUid: newMod, updatedAt: Date.now() });
           }
         });
@@ -6695,6 +6865,12 @@
     async function adminPromoteModeratorInManagedLobby(uid) {
       const lobbyId = adminState.managingLobbyId;
       if (!authState.isAdmin || !lobbyId || !uid) return;
+      const lobby = adminState.managingLobby;
+      const targetPlayer = (lobby?.players || []).find(p => p.uid === uid);
+      if (targetPlayer && targetPlayer.isBot) {
+        showNotice('Human Required', 'Only a human user can be assigned as the lobby moderator.', '⚠️');
+        return;
+      }
       try {
         await updateDoc(doc(db, 'lobbies', lobbyId), { moderatorUid: uid, updatedAt: Date.now() });
       } catch (err) {
@@ -6805,7 +6981,14 @@
 
         const cleanAdded = addedEntries.map(({ oldLobbyId, ...rest }) => rest);
         const finalPlayers = [...(lobby.players || []), ...cleanAdded].slice(0, 4);
-        const hostPlayer = finalPlayers.find(p => p.uid === lobby.moderatorUid) || finalPlayers.find(p => !p.isBot) || finalPlayers[0];
+        const humanPlayers = finalPlayers.filter(p => !p.isBot);
+        if (humanPlayers.length === 0) {
+          await deleteDoc(doc(db, 'lobbies', lobby.id)).catch(() => {});
+          showNotice('Lobby Closed', 'A lobby cannot start without any human users and has been closed.', '🚪');
+          showScreen('menu');
+          return;
+        }
+        const hostPlayer = humanPlayers.find(p => p.uid === lobby.moderatorUid) || humanPlayers[0];
         const gameObj = buildInitialGameState(finalPlayers, hostPlayer.uid);
 
         await updateDoc(doc(db, 'lobbies', lobby.id), {
@@ -7007,7 +7190,11 @@
         (snap) => {
           if (!snap.exists()) {
             stopAdminSpectateTimer();
-            showNotice('Lobby Ended', 'This match lobby has been closed.', '🚪');
+            if (adminState.suppressNextClosedNoticeLobbyId === lobbyId) {
+              adminState.suppressNextClosedNoticeLobbyId = null;
+            } else {
+              showNotice('Lobby Ended', 'This match lobby has been closed.', '🚪');
+            }
             if (adminState.spectateReturnScreen === 'tournWait') {
               openStudentTournamentWaitScreen();
             } else {
@@ -9219,9 +9406,15 @@
 
       let extraNote = 'They will be signed out immediately and removed from the Active Users list.';
       if (category === 'waiting' && lobby) {
-        extraNote = `They will be removed from "${lobby.name}", signed out immediately, and cleared from Active Users.`;
+        const otherHumans = (lobby.players || []).filter(p => !p.isBot && p.uid !== user.uid);
+        extraNote = otherHumans.length === 0
+          ? `They are the last human in "${lobby.name}". Logging them out will close the lobby and sign them out immediately.`
+          : `They will be removed from "${lobby.name}" (a human player will replace them if they were moderator), signed out immediately, and cleared from Active Users.`;
       } else if (category === 'playing' && lobby) {
-        extraNote = `They will be signed out of "${lobby.name}" immediately. If they were hosting the table, hosting will transfer automatically to another human player.`;
+        const otherHumans = (lobby.game?.players || lobby.players || []).filter(p => !p.isBot && p.uid !== user.uid);
+        extraNote = otherHumans.length === 0
+          ? `They are the last human player in "${lobby.name}". Logging them out will end the game, close the lobby, and sign them out immediately.`
+          : `They will be signed out of "${lobby.name}" immediately and replaced by a Medium computer player with their exact bankroll. If they were moderator/host, another human player will take over.`;
       }
 
       body.innerHTML = `
@@ -9481,24 +9674,30 @@
       try {
         const now = Date.now();
         const targetLobbyId = lobby?.id || userRecord.currentLobbyId || null;
+        let extraSummary = '';
 
         if (targetLobbyId) {
-          // Detach safely if the lobby is still waiting
+          // Detach safely if the lobby is still waiting (promotes human mod or closes empty lobby)
           await detachStudentFromOldLobby(userRecord.uid, targetLobbyId);
 
-          // If the lobby is actively playing and this student was the host, hand off host to another human
-          const lobbyRef = doc(db, 'lobbies', targetLobbyId);
-          const lobbySnap = await getDoc(lobbyRef);
+          // If the lobby is actively playing, replace with bot (or close lobby if 0 humans remain)
+          const lobbySnap = await getDoc(doc(db, 'lobbies', targetLobbyId));
           if (lobbySnap.exists()) {
             const lData = lobbySnap.data();
-            if (lData.status === 'playing' && lData.game && lData.game.hostUid === userRecord.uid) {
-              const nextHuman = (lData.game.players || []).find(p => !p.isBot && p.uid !== userRecord.uid);
-              if (nextHuman) {
-                await updateDoc(lobbyRef, {
-                  'game.hostUid': nextHuman.uid,
-                  moderatorUid: nextHuman.uid,
-                  updatedAt: now
-                });
+            if (lData.status === 'playing' && lData.game) {
+              const res = await adminReplaceMidGamePlayerWithBot(
+                targetLobbyId,
+                userRecord.uid,
+                'Medium',
+                false,
+                null,
+                { suppressNotice: true, skipUserOnlineUpdate: true }
+              );
+              if (res?.closedLobby) {
+                extraSummary = ` Since no human users remained in "${lData.name || 'the lobby'}", the game ended and the lobby was closed.`;
+              } else if (res) {
+                const modNote = res.newModeratorName ? ` ${res.newModeratorName} took over as moderator.` : '';
+                extraSummary = ` ${res.botName} (${res.botDifficulty}) took over their seat with ${formatMoney(res.bankroll)}.${modNote}`;
               }
             }
           }
@@ -9507,13 +9706,14 @@
         await updateDoc(doc(db, 'users', userRecord.uid), {
           status: 'offline',
           currentLobbyId: null,
+          lastTournamentLobbyId: null,
           forceLoggedOutAt: now,
           forceLogoutReason: 'You were signed out by your teacher.'
         });
 
         showNotice(
           'User Logged Out',
-          `${userRecord.name || userRecord.email} has been logged out and removed from Active Users.`,
+          `${userRecord.name || userRecord.email} has been logged out and removed from Active Users.${extraSummary}`,
           '🚪'
         );
       } catch (err) {
@@ -9837,6 +10037,41 @@
     }
 
     // ---------- Admin Mid-Game Replace Player with Computer ----------
+    async function cleanupClosedLobbyFromTournament(lobbyId, isChampionship = false) {
+      if (!lobbyId) return;
+      const tournRef = doc(db, 'tournaments', 'current');
+      try {
+        await runTransaction(db, async (tx) => {
+          const tSnap = await tx.get(tournRef);
+          if (!tSnap.exists()) return;
+          const tData = tSnap.data();
+          const updatePayload = { updatedAt: Date.now() };
+          let changed = false;
+
+          if (Array.isArray(tData.currentLobbyIds) && tData.currentLobbyIds.includes(lobbyId)) {
+            updatePayload.currentLobbyIds = tData.currentLobbyIds.filter(id => id !== lobbyId);
+            changed = true;
+          }
+          if (Array.isArray(tData.scoredLobbyIds) && tData.scoredLobbyIds.includes(lobbyId)) {
+            updatePayload.scoredLobbyIds = tData.scoredLobbyIds.filter(id => id !== lobbyId);
+            changed = true;
+          }
+          if (isChampionship || tData.championshipLobbyId === lobbyId) {
+            updatePayload.championshipLobbyId = null;
+            updatePayload.status = 'completed';
+            updatePayload.championshipEndReason = 'Championship match ended because no human players remained in the lobby.';
+            changed = true;
+          }
+
+          if (changed) {
+            tx.update(tournRef, updatePayload);
+          }
+        });
+      } catch (err) {
+        console.warn('Tournament closed lobby cleanup skipped:', err.message);
+      }
+    }
+
     function openAdminReplacePlayerModal(lobby, playerUid) {
       if (!authState.isAdmin || !lobby || !lobby.game || !playerUid) return;
       const g = lobby.game;
@@ -9851,7 +10086,9 @@
         return;
       }
 
-      const remainingHumansCount = (g.players || []).filter(p => !p.isBot && p.uid !== playerUid).length;
+      const remainingHumans = (g.players || []).filter(p => !p.isBot && p.uid !== playerUid);
+      const isLastHuman = remainingHumans.length === 0;
+      const isModeratorOrHost = lobby.moderatorUid === playerUid || g.hostUid === playerUid;
 
       adminState.pendingReplaceTarget = {
         lobbyId: lobby.id,
@@ -9859,16 +10096,35 @@
         isTournament: Boolean(lobby.isTournament),
         playerUid,
         playerName: targetPlayer.name || targetPlayer.email || 'Student',
-        bankroll: roundCents(targetPlayer.bankroll || 0)
+        bankroll: roundCents(targetPlayer.bankroll || 0),
+        isLastHuman,
+        isModeratorOrHost
       };
 
       document.getElementById('replace-modal-player-name').textContent =
         `${adminState.pendingReplaceTarget.playerName} • ${formatMoney(adminState.pendingReplaceTarget.bankroll)}`;
-      document.getElementById('replace-modal-desc').textContent =
-        `Removing this student from "${adminState.pendingReplaceTarget.lobbyName}" will immediately replace them with a computer player starting with their exact bankroll of ${formatMoney(adminState.pendingReplaceTarget.bankroll)}.`;
+      document.getElementById('replace-modal-desc').textContent = isLastHuman
+        ? `Removing the last human user from "${adminState.pendingReplaceTarget.lobbyName}" will end the match and close the lobby immediately.`
+        : `Removing this student from "${adminState.pendingReplaceTarget.lobbyName}" will immediately replace them with a computer player starting with their exact bankroll of ${formatMoney(adminState.pendingReplaceTarget.bankroll)}.`;
 
-      document.getElementById('replace-modal-last-human-warn').classList.toggle('hidden', remainingHumansCount > 0);
+      document.getElementById('replace-modal-last-human-warn').classList.toggle('hidden', !isLastHuman);
+      document.getElementById('replace-modal-difficulty-group').classList.toggle('hidden', isLastHuman);
       document.getElementById('replace-modal-difficulty').value = 'Medium';
+
+      const modGroup = document.getElementById('replace-modal-mod-group');
+      const modSelect = document.getElementById('replace-modal-new-mod');
+      if (!isLastHuman && isModeratorOrHost) {
+        modSelect.innerHTML = remainingHumans.map(h =>
+          `<option value="${escapeHtml(h.uid)}">🧑 ${escapeHtml(h.name || h.email)}</option>`
+        ).join('');
+        modGroup.classList.remove('hidden');
+      } else {
+        modSelect.innerHTML = '';
+        modGroup.classList.add('hidden');
+      }
+
+      const confirmBtn = document.getElementById('btn-replace-modal-confirm');
+      confirmBtn.textContent = isLastHuman ? 'End Game & Close Lobby' : 'Replace Player';
 
       const tournOpt = document.getElementById('replace-modal-tourn-opt');
       const tournCb = document.getElementById('replace-modal-tourn-checkbox');
@@ -9893,102 +10149,21 @@
       modal.classList.remove('flex');
     }
 
-    function simulateRemainingBotOnlyGame(game) {
-      // Used only if all human players have been removed from an active match so the match/tournament finishes cleanly
-      const g = {
-        ...game,
-        players: (game.players || []).map(p => ({ ...p })),
-        remainingSetNumbers: [...(game.remainingSetNumbers || [])],
-        currentCards: [...(game.currentCards || [])]
-      };
-
-      const resolveBotsForCurrentCards = () => {
-        g.players.forEach(p => {
-          p.roundStartBankroll = p.bankroll;
-          if (p.eliminated) return;
-          const chosen = chooseBotCards(p, g.currentCards);
-          chosen.forEach(idx => {
-            const card = g.currentCards[idx];
-            if (!card) return;
-            p.bankroll = roundCents(p.bankroll - card.cost);
-            for (let d = 0; d < card.numDice; d++) {
-              if (randInt(1, 20) >= card.minRoll) {
-                p.bankroll = roundCents(p.bankroll + card.payout);
-              }
-            }
-          });
-        });
-      };
-
-      if (g.phase === 'selection') {
-        resolveBotsForCurrentCards();
-      }
-
-      if (g.phase === 'selection' || g.phase === 'results') {
-        let r = g.round || 1;
-        while (r < MAX_ROUNDS && g.remainingSetNumbers.length >= 3) {
-          r += 1;
-          const drawnNums = g.remainingSetNumbers.splice(0, 3);
-          g.currentCards = drawnNums.map(num => {
-            const row = DICE_SETS.find(x => x[0] === num);
-            return { setNumber: row[0], numDice: row[1], minRoll: row[2], cost: roundCents(row[3]), payout: roundCents(row[4]) };
-          });
-          const minCost = Math.min(...g.currentCards.map(c => c.cost));
-          g.players.forEach(p => {
-            if (!p.eliminated && p.bankroll < minCost) {
-              p.eliminated = true;
-              p.eliminatedRound = r;
-            }
-          });
-          const active = g.players.filter(p => !p.eliminated);
-          g.round = r;
-          if (active.length <= 1) break;
-          resolveBotsForCurrentCards();
-        }
-      }
-
-      // Resolve final standings (auto-breaking any ties randomly since only bots remain)
-      const endPayload = buildTieBreakerOrFinalPayload(
-        g.players,
-        'All human players left the match — completed by computer players.'
-      );
-      let finalStandings = endPayload.finalStandings;
-      if (!finalStandings && endPayload.tieBreaker) {
-        finalStandings = [...(endPayload.tieBreaker.resolvedStandings || [])];
-        (endPayload.tieBreaker.tieQueue || []).forEach(grp => {
-          const pool = [...grp.players];
-          let place = grp.startPlace;
-          while (pool.length > 0) {
-            const pickIdx = randInt(0, pool.length - 1);
-            const picked = pool.splice(pickIdx, 1)[0];
-            finalStandings.push({ place, player: picked, wonBySpinner: pool.length > 0 });
-            place += 1;
-          }
-        });
-        finalStandings.sort((a, b) => a.place - b.place);
-      }
-
-      return {
-        ...g,
-        phase: 'final',
-        selections: {},
-        timerStartedAt: null,
-        roundResult: null,
-        summaryAcks: {},
-        summaryTimerStartedAt: null,
-        tieBreaker: null,
-        finalStandings: finalStandings || [],
-        gameOverReason: 'All human players left the match — completed by computer players.'
-      };
-    }
-
-    async function adminReplaceMidGamePlayerWithBot(lobbyId, targetUid, botDifficulty = 'Medium', removeFromTournament = false) {
-      if (!authState.isAdmin || !lobbyId || !targetUid) return;
+    async function adminReplaceMidGamePlayerWithBot(
+      lobbyId,
+      targetUid,
+      botDifficulty = 'Medium',
+      removeFromTournament = false,
+      preferredNewModUid = null,
+      options = {}
+    ) {
+      if (!authState.isAdmin || !lobbyId || !targetUid) return null;
+      const { suppressNotice = false, skipUserOnlineUpdate = false } = options;
 
       const lobbyRef = doc(db, 'lobbies', lobbyId);
       let replacementInfo = null;
-      let becameFinalTournament = false;
       let wasTournamentLobby = false;
+      let wasChampionshipLobby = false;
 
       try {
         await runTransaction(db, async (tx) => {
@@ -9999,17 +10174,44 @@
             throw new Error('This match is no longer active.');
           }
           const g = data.game;
-          if (g.phase === 'final') {
-            throw new Error('This match has already finished.');
-          }
 
           const gamePlayers = (g.players || []).map(p => ({ ...p }));
           const targetIdx = gamePlayers.findIndex(p => p.uid === targetUid && !p.isBot);
           if (targetIdx === -1) {
+            // If match already ended or user already removed, still close if 0 humans remain
+            const existingHumans = gamePlayers.filter(p => !p.isBot);
+            if (existingHumans.length === 0) {
+              wasTournamentLobby = Boolean(data.isTournament);
+              wasChampionshipLobby = Boolean(data.isChampionship);
+              adminState.suppressNextClosedNoticeLobbyId = lobbyId;
+              tx.delete(lobbyRef);
+              replacementInfo = {
+                oldName: 'Player',
+                lobbyName: data.name || 'Lobby',
+                closedLobby: true
+              };
+              return;
+            }
             throw new Error('That player is no longer in this match.');
           }
 
           const oldPlayer = gamePlayers[targetIdx];
+          const remainingHumans = gamePlayers.filter(p => !p.isBot && p.uid !== targetUid);
+          wasTournamentLobby = Boolean(data.isTournament);
+          wasChampionshipLobby = Boolean(data.isChampionship);
+
+          // If no human users remain in the lobby, end the game and close the lobby immediately
+          if (remainingHumans.length === 0) {
+            adminState.suppressNextClosedNoticeLobbyId = lobbyId;
+            tx.delete(lobbyRef);
+            replacementInfo = {
+              oldName: oldPlayer.name || oldPlayer.email || 'Student',
+              lobbyName: data.name || 'Lobby',
+              closedLobby: true
+            };
+            return;
+          }
+
           const existingNames = gamePlayers.map(p => p.name).filter(Boolean);
           const botName = pickMathematicianNames(1, existingNames)[0] || `Mathematician ${targetIdx + 1}`;
           const now = Date.now();
@@ -10074,14 +10276,22 @@
             );
           }
 
-          const remainingHumans = gamePlayers.filter(p => !p.isBot);
-          let nextHostUid = g.hostUid;
-          let nextModeratorUid = data.moderatorUid;
+          // Guarantee a human user replaces the moderator/host if the moderator/host was booted
+          const wasModOrHost = data.moderatorUid === targetUid || g.hostUid === targetUid;
+          const preferredHuman = preferredNewModUid
+            ? remainingHumans.find(p => p.uid === preferredNewModUid)
+            : null;
+          const modIsValidHuman = remainingHumans.some(p => p.uid === data.moderatorUid);
+          const hostIsValidHuman = remainingHumans.some(p => p.uid === g.hostUid);
 
-          if (remainingHumans.length > 0) {
-            if (nextHostUid === targetUid) nextHostUid = remainingHumans[0].uid;
-            if (nextModeratorUid === targetUid) nextModeratorUid = remainingHumans[0].uid;
-          }
+          const nextModeratorObj = modIsValidHuman
+            ? remainingHumans.find(p => p.uid === data.moderatorUid)
+            : (preferredHuman || remainingHumans[0]);
+          const nextModeratorUid = nextModeratorObj.uid;
+
+          const nextHostUid = hostIsValidHuman
+            ? g.hostUid
+            : (preferredHuman ? preferredHuman.uid : nextModeratorUid);
 
           let nextGame = {
             ...g,
@@ -10093,12 +10303,24 @@
             tieBreaker
           };
 
-          if (remainingHumans.length === 0) {
-            nextGame = simulateRemainingBotOnlyGame(nextGame);
-            if (data.isTournament) becameFinalTournament = true;
+          // If in selection phase and all remaining active humans have confirmed, bots immediately select & resolve
+          if (nextGame.phase === 'selection') {
+            const activeRemainingHumans = remainingHumans.filter(p => !p.eliminated);
+            const allHumansConfirmed = activeRemainingHumans.every(p => Boolean(selections[p.uid]?.confirmed));
+            if (allHumansConfirmed) {
+              const resolved = computeMultiplayerRoundResolution(nextGame, selections);
+              nextGame = {
+                ...nextGame,
+                phase: 'results',
+                players: resolved.updatedPlayers,
+                selections: resolved.resolvedSelections,
+                roundResult: resolved.roundResult,
+                summaryAcks: {},
+                summaryTimerStartedAt: null
+              };
+            }
           }
 
-          wasTournamentLobby = Boolean(data.isTournament);
           tx.update(lobbyRef, {
             players: updatedLobbyPlayers,
             moderatorUid: nextModeratorUid,
@@ -10108,20 +10330,24 @@
 
           replacementInfo = {
             oldName: oldPlayer.name || oldPlayer.email || 'Student',
+            lobbyName: data.name || 'Lobby',
             botName,
             botUid,
             botDifficulty: botDifficulty || 'Medium',
             bankroll: botGamePlayer.bankroll,
-            finishedBotOnly: remainingHumans.length === 0
+            closedLobby: false,
+            newModeratorName: wasModOrHost ? (nextModeratorObj.name || nextModeratorObj.email) : null
           };
         });
 
         // Clear the removed student's active lobby reference so they return to the Main Menu
-        await updateDoc(doc(db, 'users', targetUid), {
-          status: 'online',
-          currentLobbyId: null,
-          lastTournamentLobbyId: null
-        }).catch(() => {});
+        if (!skipUserOnlineUpdate) {
+          await updateDoc(doc(db, 'users', targetUid), {
+            status: 'online',
+            currentLobbyId: null,
+            lastTournamentLobbyId: null
+          }).catch(() => {});
+        }
 
         // Optionally remove from future tournament rounds as well
         if (wasTournamentLobby && removeFromTournament) {
@@ -10143,28 +10369,48 @@
           }).catch(() => {});
         }
 
-        if (becameFinalTournament) {
-          await recordTournamentLobbyResult(lobbyId);
+        // If the lobby had no remaining humans and was closed, clean it up from the active tournament too
+        if (replacementInfo?.closedLobby && wasTournamentLobby) {
+          await cleanupClosedLobbyFromTournament(lobbyId, wasChampionshipLobby);
         }
 
         // If admin is currently spectating this lobby and viewing the removed student, switch POV to the replacement bot
-        if (replacementInfo && adminState.spectateLobbyId === lobbyId && adminState.spectatePovUid === targetUid) {
+        if (replacementInfo && !replacementInfo.closedLobby && adminState.spectateLobbyId === lobbyId && adminState.spectatePovUid === targetUid) {
           adminState.spectatePovUid = replacementInfo.botUid;
         }
 
-        if (replacementInfo) {
-          const extraText = replacementInfo.finishedBotOnly
-            ? ' Since no human players remained, the remaining rounds were automatically completed by the computer players.'
-            : (wasTournamentLobby && removeFromTournament ? ' They were also removed from future tournament rounds.' : '');
-          showNotice(
-            'Player Replaced with Computer',
-            `${replacementInfo.oldName} was removed and replaced by ${replacementInfo.botName} (${replacementInfo.botDifficulty}) with ${formatMoney(replacementInfo.bankroll)}.${extraText}`,
-            '🤖'
-          );
+        if (replacementInfo && !suppressNotice) {
+          if (replacementInfo.closedLobby) {
+            const tournNote = wasTournamentLobby && removeFromTournament
+              ? ' They were also removed from future tournament rounds.'
+              : '';
+            showNotice(
+              'Game Ended & Lobby Closed',
+              `${replacementInfo.oldName} was the last human player in "${replacementInfo.lobbyName}". The match has ended and the lobby has been closed.${tournNote}`,
+              '🚪'
+            );
+          } else {
+            const modNote = replacementInfo.newModeratorName
+              ? ` ${replacementInfo.newModeratorName} is now the lobby moderator.`
+              : '';
+            const tournNote = wasTournamentLobby && removeFromTournament
+              ? ' They were also removed from future tournament rounds.'
+              : '';
+            showNotice(
+              'Player Replaced with Computer',
+              `${replacementInfo.oldName} was removed and replaced by ${replacementInfo.botName} (${replacementInfo.botDifficulty}) with ${formatMoney(replacementInfo.bankroll)}.${modNote}${tournNote}`,
+              '🤖'
+            );
+          }
         }
+        return replacementInfo;
       } catch (err) {
+        adminState.suppressNextClosedNoticeLobbyId = null;
         console.error('Mid-game replace player error:', err);
-        showNotice('Could Not Replace Player', err.message || 'Please try again.', '⚠️');
+        if (!suppressNotice) {
+          showNotice('Could Not Replace Player', err.message || 'Please try again.', '⚠️');
+        }
+        return null;
       }
     }
 
@@ -10404,8 +10650,18 @@
         const removeFromTourn = Boolean(
           target.isTournament && document.getElementById('replace-modal-tourn-checkbox').checked
         );
+        const modSel = document.getElementById('replace-modal-new-mod');
+        const preferredNewModUid = (!target.isLastHuman && target.isModeratorOrHost && modSel && modSel.value)
+          ? modSel.value
+          : null;
         closeAdminReplacePlayerModal();
-        await adminReplaceMidGamePlayerWithBot(target.lobbyId, target.playerUid, diff, removeFromTourn);
+        await adminReplaceMidGamePlayerWithBot(
+          target.lobbyId,
+          target.playerUid,
+          diff,
+          removeFromTourn,
+          preferredNewModUid
+        );
       });
 
       document.getElementById('spectate-stage-body').addEventListener('click', (e) => {
